@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 2: Workflows, Outbox/Inbox &amp; Idempotency</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="nav.css" />
+  <link rel="stylesheet" href="terms.css" />
+  <style>
+    .sim-box { border: 1.5px solid var(--border); border-radius: 10px; background: var(--paper); overflow: hidden; margin: 14px 0 22px; break-inside: avoid; }
+    .sim-top {
+      padding: 12px 16px; background: var(--code-bg); border-bottom: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .t-btn {
+      font-family: inherit; font-size: 12px; font-weight: 700; padding: 6px 11px;
+      border-radius: 7px; border: 1px solid var(--border); background: var(--paper); color: var(--muted); cursor: pointer;
+    }
+    .t-btn.on { background: #0284c7; border-color: #0284c7; color: #fff; }
+    .t-btn.on.bad { background: #dc2626; border-color: #dc2626; }
+    .t-btn.on.ok { background: #059669; border-color: #059669; }
+    .play-btn {
+      font-family: inherit; font-size: 12px; font-weight: 700; padding: 6px 12px;
+      border-radius: 7px; border: 1px solid #0f172a; background: #0f172a; color: #38bdf8; cursor: pointer;
+    }
+    .play-btn:hover { background: #1e293b; }
+    .sim-stage { padding: 16px 18px; }
+
+    /* Live Animated Outbox + Inbox SVG Stage */
+    .anim-svg-wrap {
+      background: #ffffff;
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      padding: 10px;
+      margin-bottom: 14px;
+      overflow-x: auto;
+    }
+    .anim-svg-wrap svg { display: block; width: 100%; min-width: 680px; height: auto; }
+    .svg-box { transition: stroke 0.25s ease, fill 0.25s ease, stroke-width 0.25s ease; }
+    .svg-box.hi-ok { stroke: #059669 !important; stroke-width: 3 !important; fill: #ecfdf5 !important; }
+    .svg-box.hi-warn { stroke: #d97706 !important; stroke-width: 3 !important; fill: #fffbeb !important; }
+    .svg-box.hi-bad { stroke: #dc2626 !important; stroke-width: 3 !important; fill: #fef2f2 !important; }
+    .svg-box.hi-info { stroke: #0284c7 !important; stroke-width: 3 !important; fill: #e0f2fe !important; }
+
+    /* Live Mini Database Tables */
+    .db-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 780px) { .db-grid { grid-template-columns: 1fr 1fr; } }
+    .db-tbl {
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 11px;
+    }
+    .db-tbl-head {
+      padding: 5px 9px;
+      background: var(--code-bg);
+      border-bottom: 1px solid var(--border);
+      font-weight: 800;
+      color: var(--accent);
+      display: flex;
+      justify-content: space-between;
+    }
+    .db-tbl-body {
+      padding: 7px 9px;
+      min-height: 54px;
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    .row-pill {
+      display: block;
+      padding: 3px 6px;
+      border-radius: 4px;
+      margin-bottom: 4px;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      font-size: 10.5px;
+    }
+    .row-pill.ok { border-color: #059669; background: var(--ok-bg); color: var(--ok); font-weight: 700; }
+    .row-pill.warn { border-color: #d97706; background: var(--aws-bg); color: var(--aws); font-weight: 700; }
+    .row-pill.bad { border-color: #dc2626; background: var(--warn-bg); color: var(--warn); font-weight: 700; }
+
+    .pipe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 720px) { .pipe { grid-template-columns: 1fr 1fr; } }
+    .p-node { border: 2px solid var(--border); border-radius: 9px; padding: 11px; background: var(--bg); }
+    .p-node .p-k { font-family: "JetBrains Mono", Consolas, monospace; font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .p-node .p-n { font-size: 13.5px; font-weight: 800; color: var(--ink); margin: 3px 0; }
+    .p-node .p-s { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px; display: inline-block; margin-top: 4px; background: var(--paper); border: 1px solid var(--border); }
+    .p-node.ok { border-color: #059669; background: var(--ok-bg); }
+    .p-node.ok .p-s { background: #059669; color: #fff; border-color: #059669; }
+    .p-node.bad { border-color: #dc2626; background: var(--warn-bg); }
+    .p-node.bad .p-s { background: #dc2626; color: #fff; border-color: #dc2626; }
+    .p-node.warn { border-color: #d97706; background: var(--aws-bg); }
+    .p-node.warn .p-s { background: #d97706; color: #fff; border-color: #d97706; }
+
+    .trace { background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 12px 14px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; line-height: 1.65; min-height: 78px; }
+    .trace .ok { color: #34d399; font-weight: 700; }
+    .trace .bad { color: #f87171; font-weight: 700; }
+    .trace .warn { color: #fbbf24; font-weight: 700; }
+    .trace .info { color: #38bdf8; font-weight: 700; }
+
+    html[data-theme="dark"] .sim-box { background: #0f172a; }
+    html[data-theme="dark"] .t-btn { background: #1e293b; color: #cbd5e1; }
+    html[data-theme="dark"] .p-node,
+    html[data-theme="dark"] .db-tbl { background: #111827; }
+    html[data-theme="dark"] .db-tbl-head { background: #1e293b; }
+    html[data-theme="dark"] .row-pill:not(.ok):not(.warn):not(.bad) { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+  </style>
+</head>
+<body>
+  <header id="site-nav"></header>
+
+  <main class="page">
+    <header class="module-header">
+      <div class="eyebrow">Lab 2 of 4 &bull; Cards 3 &amp; 4: Sagas, Dual-Writes &amp; Delivery Semantics</div>
+      <h1>Workflows, <span class="term" data-term="Outbox / Inbox" tabindex="0">Outbox / Inbox</span> &amp; <span class="term" data-term="Idempotency" tabindex="0">Idempotency</span></h1>
+      <p class="subtitle">
+        Choose cleanly between <span class="term" data-term="Orchestration" tabindex="0">Orchestration</span> and <span class="term" data-term="Choreography" tabindex="0">Choreography</span>, watch the animated <strong>Outbox + Inbox</strong> dataflow step-by-step, and see how it eliminates the <span class="term" data-term="Dual-Write Bug" tabindex="0">Dual-Write Bug</span> and double-charges.
+      </p>
+    </header>
+
+    <h2>1. <span class="term" data-term="Orchestration" tabindex="0">Orchestration</span> vs. <span class="term" data-term="Choreography" tabindex="0">Choreography</span> (Card 3)</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h4>Orchestration (Central Coordinator)</h4>
+        <ul>
+          <li><strong>Real-World:</strong> Uber <strong>Cadence / Temporal</strong> (ride lifecycle, payouts); Netflix (account signup &amp; billing).</li>
+          <li><strong>Strengths:</strong> Single place to inspect state, version workflows, and execute reverse compensating transactions cleanly.</li>
+          <li><strong>Trade-off:</strong> Coordinator is a critical dependency that must be highly available.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4>Choreography (Event-Driven Reactions)</h4>
+        <ul>
+          <li><strong>Real-World:</strong> LinkedIn profile update propagation (100+ downstream consumers reacting independently).</li>
+          <li><strong>Strengths:</strong> Zero central bottleneck; adding fraud scoring = just subscribe to <code>OrderCreated</code>.</li>
+          <li><strong>Trade-off:</strong> Emergent complexity—hard to trace global state, risk of event cycles (A &rarr; B &rarr; A).</li>
+        </ul>
+      </div>
+    </div>
+
+    <h2>2. Animated End-to-End <span class="term" data-term="Outbox / Inbox" tabindex="0">Outbox + Inbox</span> Simulation (Card 4)</h2>
+    <p>
+      Pick a scenario and click <strong>Auto-Play</strong> or <strong>Next Step &rarr;</strong> to watch packets move across the architecture AND see the actual rows change inside <code>orders</code>, <code>outbox_events</code>, <code>kafka</code>, and <code>inbox_messages</code>!
+    </p>
+
+    <section class="sim-box">
+      <div class="sim-top">
+        <div class="btn-row" id="animScBtns">
+          <button type="button" class="t-btn on ok" data-a="happy">1. Happy Path (End-to-End)</button>
+          <button type="button" class="t-btn" data-a="broker_down">2. Kafka Down &rarr; Relay Recovers</button>
+          <button type="button" class="t-btn" data-a="dup_replay">3. Duplicate Redelivery &rarr; Inbox Dedupe</button>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="play-btn" id="animPlayBtn">&#9654; Auto-Play</button>
+          <button type="button" class="t-btn" id="animStepBtn">Next Step &rarr;</button>
+          <button type="button" class="t-btn" id="animResetBtn">Reset</button>
+        </div>
+      </div>
+
+      <div class="sim-stage">
+        <!-- Animated Architecture SVG -->
+        <div class="anim-svg-wrap">
+          <svg viewBox="0 0 860 225" xmlns="http://www.w3.org/2000/svg" font-family="Inter, -apple-system, sans-serif">
+            <defs>
+              <marker id="arrDark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+              </marker>
+            </defs>
+
+            <!-- Zone backgrounds -->
+            <rect x="8" y="8" width="290" height="208" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="5 3"/>
+            <text x="20" y="26" fill="#0f4c81" font-size="11" font-weight="800">PRODUCER BOUNDARY (Order Service)</text>
+
+            <rect x="312" y="8" width="226" height="208" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="5 3"/>
+            <text x="324" y="26" fill="#7c3aed" font-size="11" font-weight="800">ASYNC TRANSPORT (At-Least-Once)</text>
+
+            <rect x="552" y="8" width="300" height="208" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="5 3"/>
+            <text x="564" y="26" fill="#047857" font-size="11" font-weight="800">CONSUMER BOUNDARY (Payment Service)</text>
+
+            <!-- Producer Service -->
+            <rect id="boxProdSvc" class="svg-box" x="22" y="42" width="116" height="50" rx="7" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+            <text x="80" y="64" text-anchor="middle" fill="#1e3a8a" font-size="11.5" font-weight="800">Order API</text>
+            <text x="80" y="80" text-anchor="middle" fill="#475569" font-size="9.5">POST /orders</text>
+
+            <!-- Producer DB (1 Local TX) -->
+            <rect id="boxProdTx" class="svg-box" x="158" y="38" width="128" height="164" rx="8" fill="#ffffff" stroke="#059669" stroke-width="2"/>
+            <text x="222" y="55" text-anchor="middle" fill="#065f46" font-size="10" font-weight="800">1 ACID Local TX</text>
+            <rect id="boxOrders" class="svg-box" x="168" y="64" width="108" height="54" rx="5" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+            <text x="222" y="86" text-anchor="middle" fill="#0f172a" font-size="10.5" font-weight="800">orders</text>
+            <text x="222" y="102" text-anchor="middle" fill="#475569" font-size="9">Domain table</text>
+            <rect id="boxOutbox" class="svg-box" x="168" y="130" width="108" height="60" rx="5" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
+            <text x="222" y="154" text-anchor="middle" fill="#92400e" font-size="10.5" font-weight="800">outbox_events</text>
+            <text x="222" y="170" text-anchor="middle" fill="#b45309" font-size="9">status = PENDING</text>
+
+            <!-- Relay / CDC -->
+            <rect id="boxRelay" class="svg-box" x="326" y="132" width="96" height="56" rx="7" fill="#eff6ff" stroke="#0284c7" stroke-width="2"/>
+            <text x="374" y="156" text-anchor="middle" fill="#0369a1" font-size="10.5" font-weight="800">Relay / CDC</text>
+            <text x="374" y="172" text-anchor="middle" fill="#475569" font-size="9">Debezium / Poll</text>
+
+            <!-- Kafka Broker -->
+            <rect id="boxKafka" class="svg-box" x="438" y="56" width="88" height="132" rx="7" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+            <text x="482" y="114" text-anchor="middle" fill="#5b21b6" font-size="11.5" font-weight="800">Kafka</text>
+            <text x="482" y="130" text-anchor="middle" fill="#6b21a8" font-size="9">order.created</text>
+            <text x="482" y="144" text-anchor="middle" fill="#6b21a8" font-size="8.5">(at-least-once)</text>
+
+            <!-- Consumer Service -->
+            <rect id="boxConsSvc" class="svg-box" x="566" y="42" width="120" height="50" rx="7" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+            <text x="626" y="64" text-anchor="middle" fill="#1e3a8a" font-size="11.5" font-weight="800">Payment Worker</text>
+            <text x="626" y="80" text-anchor="middle" fill="#475569" font-size="9.5">Consumes msg_id</text>
+
+            <!-- Consumer DB (1 Local TX) -->
+            <rect id="boxConsTx" class="svg-box" x="706" y="38" width="134" height="164" rx="8" fill="#ffffff" stroke="#059669" stroke-width="2"/>
+            <text x="773" y="55" text-anchor="middle" fill="#065f46" font-size="10" font-weight="800">1 ACID Local TX</text>
+            <rect id="boxInbox" class="svg-box" x="716" y="64" width="114" height="56" rx="5" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+            <text x="773" y="86" text-anchor="middle" fill="#5b21b6" font-size="10.5" font-weight="800">inbox_messages</text>
+            <text x="773" y="102" text-anchor="middle" fill="#6b21a8" font-size="9">PK(msg_id) dedupe</text>
+            <rect id="boxPayments" class="svg-box" x="716" y="132" width="114" height="58" rx="5" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+            <text x="773" y="156" text-anchor="middle" fill="#065f46" font-size="10.5" font-weight="800">payments</text>
+            <text x="773" y="172" text-anchor="middle" fill="#047857" font-size="9">Ledger / Charge</text>
+
+            <!-- Connector Arrows -->
+            <path d="M138 67 H156" stroke="#475569" stroke-width="2" marker-end="url(#arrDark)"/>
+            <path d="M276 160 H324" stroke="#475569" stroke-width="2" marker-end="url(#arrDark)"/>
+            <path d="M422 160 H436" stroke="#475569" stroke-width="2" marker-end="url(#arrDark)"/>
+            <path d="M526 67 H564" stroke="#475569" stroke-width="2" marker-end="url(#arrDark)"/>
+            <path d="M686 67 H704" stroke="#475569" stroke-width="2" marker-end="url(#arrDark)"/>
+
+            <!-- Moving Animated Packet Dot -->
+            <g id="pkt" style="transition: transform 0.55s ease;" transform="translate(80, 67)">
+              <circle r="11" fill="#0284c7" stroke="#ffffff" stroke-width="2.5"/>
+              <text y="3.5" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="800" id="pktLbl">1</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Live Mini Database Table States -->
+        <div class="db-grid">
+          <div class="db-tbl">
+            <div class="db-tbl-head"><span>orders</span><span>Producer DB</span></div>
+            <div class="db-tbl-body" id="tblOrders"><span style="color:var(--muted);">(empty)</span></div>
+          </div>
+          <div class="db-tbl">
+            <div class="db-tbl-head"><span>outbox_events</span><span>Producer DB</span></div>
+            <div class="db-tbl-body" id="tblOutbox"><span style="color:var(--muted);">(empty)</span></div>
+          </div>
+          <div class="db-tbl">
+            <div class="db-tbl-head"><span>kafka: order.created</span><span>Broker</span></div>
+            <div class="db-tbl-body" id="tblKafka"><span style="color:var(--muted);">(empty)</span></div>
+          </div>
+          <div class="db-tbl">
+            <div class="db-tbl-head"><span>inbox + payments</span><span>Consumer DB</span></div>
+            <div class="db-tbl-body" id="tblCons"><span style="color:var(--muted);">(empty)</span></div>
+          </div>
+        </div>
+
+        <div class="trace" id="animLog"></div>
+      </div>
+    </section>
+
+    <div class="walkthrough">
+      <div class="walkthrough-title">Why Outbox + Inbox Together Guarantee Exactly-Once Side Effects</div>
+      <ol>
+        <li><strong>Outbox (Producer side) solves the <span class="term" data-term="Dual-Write Bug" tabindex="0">Dual-Write Bug</span>:</strong> Saving the business row (<code>orders</code>) and the outgoing event (<code>outbox_events</code>) in <strong>one local ACID transaction</strong> guarantees both commit or both roll back.</li>
+        <li><strong>Relay / CDC guarantees At-Least-Once Publishing:</strong> Even if Kafka is down for 5 minutes, Debezium or a polling worker keeps retrying until Kafka acknowledges the event—zero lost events.</li>
+        <li><strong>Inbox (Consumer side) neutralizes Duplicates:</strong> Because Kafka is at-least-once, a consumer crash before offset commit causes redelivery. Inserting <code>msg_id</code> into <code>inbox_messages</code> (with a <code>PRIMARY KEY</code> constraint) inside the <strong>same local DB transaction</strong> as updating <code>payments</code> makes any duplicate hit a PK conflict and cleanly no-op!</li>
+      </ol>
+    </div>
+
+    <h2>3. Quick Compare: Naive Dual-Write vs. Outbox + Inbox</h2>
+    <section class="sim-box">
+      <div class="sim-top">
+        <div class="btn-row" id="modeBtns">
+          <button type="button" class="t-btn on bad" data-m="naive">Naive Dual-Write (Buggy)</button>
+          <button type="button" class="t-btn" data-m="outbox">Outbox + Inbox (Safe)</button>
+        </div>
+        <div class="btn-row" id="scBtns">
+          <button type="button" class="t-btn on" data-s="broker_down">1. Broker Down After DB Commit</button>
+          <button type="button" class="t-btn" data-s="db_fail">2. DB Rollback After Publish</button>
+          <button type="button" class="t-btn" data-s="dup">3. Duplicate Kafka Delivery</button>
+        </div>
+      </div>
+      <div class="sim-stage">
+        <div class="pipe" id="pipeNodes"></div>
+        <div class="trace" id="pipeTrace"></div>
+      </div>
+    </section>
+
+    <h2>4. Three Production <span class="term" data-term="Idempotency" tabindex="0">Idempotency</span> Strategies</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 24%;">Strategy</th>
+          <th style="width: 38%;">How It Works</th>
+          <th>Best Used For</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Idempotency Key + Inbox Table</strong></td>
+          <td>Store unique <code>message_id</code> / <code>idempotency_key</code> in the same DB transaction as the mutation; reject or return cached result on replay.</td>
+          <td>Payments, Uber workflow steps, Salesforce 72-hr replay consumers.</td>
+        </tr>
+        <tr>
+          <td><strong>Versioned Upserts (OCC)</strong></td>
+          <td><code>UPDATE accounts SET bal = $1, ver = $2 WHERE id = $3 AND ver &lt; $2</code> — stale or duplicate events become safe no-ops.</td>
+          <td>LinkedIn Kafka profile updates &amp; aggregate state snapshots.</td>
+        </tr>
+        <tr>
+          <td><strong>Dedupe Cache Window (TTL)</strong></td>
+          <td>Record processed IDs in Redis (<code>SET msg:123 1 NX EX 86400</code>) for the broker's retry/replay window.</td>
+          <td>High-throughput notifications, analytics, non-financial events.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <aside class="eng-panel">
+      <div class="eng-panel-head">
+        <span class="eng-panel-kicker">Engineering Spotlight &bull; Stripe, Debezium, AWS &amp; Airbnb</span>
+        <div class="eng-panel-links">
+          <a class="eng-link" href="https://stripe.com/blog/idempotency" target="_blank" rel="noopener">Stripe: Idempotency &nearr;</a>
+          <a class="eng-link" href="https://debezium.io/blog/2019/02/19/reliable-microservices-data-exchange-with-the-outbox-pattern/" target="_blank" rel="noopener">Debezium: Outbox CDC &nearr;</a>
+          <a class="eng-link" href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/" target="_blank" rel="noopener">AWS: Idempotent APIs &nearr;</a>
+          <a class="eng-link" href="https://medium.com/airbnb-engineering/avoiding-double-payments-in-a-distributed-payments-system-2981f6b070bb" target="_blank" rel="noopener">Airbnb: Orpheus &nearr;</a>
+        </div>
+      </div>
+      <div class="eng-panel-body">
+        <ul>
+          <li><strong>Stripe:</strong> Stores client <code>Idempotency-Key</code> + response inside an ACID DB, rejects parameter mismatches (same key + different amount), and prunes keys after 24h.</li>
+          <li><strong>Debezium Outbox Router:</strong> Reads Postgres WAL / MySQL binlog directly (zero DB polling!), then immediately deletes the outbox row so the table stays tiny.</li>
+          <li><strong>Airbnb (Orpheus):</strong> Enforces lease-based idempotency across payment microservices so concurrent retries never double-execute.</li>
+        </ul>
+        <div class="eng-panel-fig">
+          <svg viewBox="0 0 280 112" font-family="Inter,sans-serif">
+            <text x="140" y="14" text-anchor="middle" font-size="10" font-weight="800" fill="#0f172a">Stripe's 3 Network Failure Points</text>
+            <rect x="8" y="24" width="80" height="36" rx="5" fill="#ecfdf5" stroke="#059669"/>
+            <text x="48" y="39" text-anchor="middle" font-size="8.5" font-weight="800" fill="#065f46">1. Pre-Server</text>
+            <text x="48" y="52" text-anchor="middle" font-size="8" fill="#047857">Safe to retry</text>
+            <rect x="100" y="24" width="80" height="36" rx="5" fill="#fef2f2" stroke="#dc2626"/>
+            <text x="140" y="39" text-anchor="middle" font-size="8.5" font-weight="800" fill="#991b1b">2. Mid-Flight</text>
+            <text x="140" y="52" text-anchor="middle" font-size="8" fill="#b91c1c">Limbo state!</text>
+            <rect x="192" y="24" width="80" height="36" rx="5" fill="#fffbeb" stroke="#d97706"/>
+            <text x="232" y="39" text-anchor="middle" font-size="8.5" font-weight="800" fill="#92400e">3. Post-Commit</text>
+            <text x="232" y="52" text-anchor="middle" font-size="8" fill="#b45309">Resp dropped!</text>
+            <rect x="18" y="72" width="244" height="28" rx="5" fill="#eff6ff" stroke="#2563eb"/>
+            <text x="140" y="90" text-anchor="middle" font-size="9.5" font-weight="800" fill="#1e3a8a">Idempotency-Key makes #2 &amp; #3 100% safe!</text>
+          </svg>
+        </div>
+      </div>
+    </aside>
+
+    <div class="footer-nav no-print">
+      <a href="latency-and-tail-scale.html">&larr; Lab 1: Tail-at-Scale &amp; Deadlines</a>
+      <a href="resilience-and-multitenancy.html">Next: Lab 3 — Circuit Breakers, Bulkheads &amp; Fairness &rarr;</a>
+    </div>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+
+    /* ===== ANIMATED OUTBOX + INBOX STEPPER ===== */
+    var ANIM = {
+      happy: [
+        {
+          xy: [80, 67], lbl: '1', hi: { boxProdSvc: 'hi-info' },
+          orders: '<span style="color:var(--muted);">(empty)</span>',
+          outbox: '<span style="color:var(--muted);">(empty)</span>',
+          kafka: '<span style="color:var(--muted);">(empty)</span>',
+          cons: '<span style="color:var(--muted);">(empty)</span>',
+          log: '<span class="info">[Step 1/5] Order API</span> receives <code>POST /orders ($50)</code>. Starts 1 local Postgres transaction.'
+        },
+        {
+          xy: [222, 115], lbl: '2', hi: { boxProdTx: 'hi-ok', boxOrders: 'hi-ok', boxOutbox: 'hi-warn' },
+          orders: '<span class="row-pill ok">id=42, $50, CREATED</span>',
+          outbox: '<span class="row-pill warn">msg_99: PENDING</span>',
+          kafka: '<span style="color:var(--muted);">(empty)</span>',
+          cons: '<span style="color:var(--muted);">(empty)</span>',
+          log: '<span class="ok">[Step 2/5] Atomic Producer TX Commit ✓</span> Both <code>orders(id=42)</code> and <code>outbox_events(msg_99)</code> committed together! API returns 201 to user.'
+        },
+        {
+          xy: [374, 160], lbl: '3', hi: { boxRelay: 'hi-info', boxKafka: 'hi-ok', boxOutbox: 'hi-ok' },
+          orders: '<span class="row-pill ok">id=42, $50, CREATED</span>',
+          outbox: '<span class="row-pill ok">msg_99: SENT ✓</span>',
+          kafka: '<span class="row-pill ok">offset=7: msg_99</span>',
+          cons: '<span style="color:var(--muted);">(empty)</span>',
+          log: '<span class="info">[Step 3/5] Relay / CDC (Debezium)</span> reads WAL/outbox, publishes <code>msg_99</code> to Kafka topic <code>order.created</code>, marks outbox SENT.'
+        },
+        {
+          xy: [626, 67], lbl: '4', hi: { boxKafka: 'hi-info', boxConsSvc: 'hi-info' },
+          orders: '<span class="row-pill ok">id=42, $50, CREATED</span>',
+          outbox: '<span class="row-pill ok">msg_99: SENT ✓</span>',
+          kafka: '<span class="row-pill ok">offset=7: msg_99</span>',
+          cons: '<span class="row-pill warn">Reading msg_99...</span>',
+          log: '<span class="info">[Step 4/5] Payment Worker</span> polls <code>msg_99</code> from Kafka and opens 1 local Consumer DB transaction.'
+        },
+        {
+          xy: [773, 120], lbl: '5', hi: { boxConsTx: 'hi-ok', boxInbox: 'hi-ok', boxPayments: 'hi-ok' },
+          orders: '<span class="row-pill ok">id=42, $50, CREATED</span>',
+          outbox: '<span class="row-pill ok">msg_99: SENT ✓</span>',
+          kafka: '<span class="row-pill ok">offset=7 committed</span>',
+          cons: '<span class="row-pill ok">inbox: msg_99 ✓</span><span class="row-pill ok">pay: #42 (-$50) ✓</span>',
+          log: '<span class="ok">[Step 5/5] Atomic Consumer TX Commit ✓</span> Inserted <code>inbox(msg_99)</code> + charged <code>$50</code> in 1 TX, then committed Kafka offset=7!'
+        }
+      ],
+      broker_down: [
+        {
+          xy: [222, 115], lbl: '1', hi: { boxProdTx: 'hi-ok', boxOrders: 'hi-ok', boxOutbox: 'hi-warn' },
+          orders: '<span class="row-pill ok">id=42, $50, CREATED</span>',
+          outbox: '<span class="row-pill warn">msg_99: PENDING</span>',
+          kafka: '<span class="row-pill bad">BROKER DOWN ✗</span>',
+          cons: '<span style="color:var(--muted);">(waiting)</span>',
+          log: '<span class="ok">[Step 1/4] Local TX Succeeds even while Kafka is DOWN!</span> Both <code>orders</code> &amp; <code>outbox_events(PENDING)</code> are safely persisted on disk.'
+        },
+        {
+          xy: [374, 160], lbl: '2', hi: { boxRelay: 'hi-warn', boxKafka: 'hi-bad' },
+          orders: '<span class="row-pill ok">id=42, $50, CREATED</span>',
+          outbox: '<span class="row-pill warn">msg_99: RETRY #1</span>',
+          kafka: '<span class="row-pill bad">CONNECTION REFUSED</span>',
+          cons: '<span style="color:var(--muted);">(waiting)</span>',
+          log: '<span class="warn">[Step 2/4] Relay Publish Fails (Kafka Down)</span> Relay backs off exponentially—<code>msg_99</code> stays safely in <code>outbox_events</code> (zero data loss!).'
+        },
+        {
+          xy: [482, 120], lbl: '3', hi: { boxRelay: 'hi-ok', boxKafka: 'hi-ok', boxOutbox: 'hi-ok' },
+          orders: '<span class="row-pill ok">id=42, $50, CREATED</span>',
+          outbox: '<span class="row-pill ok">msg_99: SENT ✓</span>',
+          kafka: '<span class="row-pill ok">offset=7: msg_99 ✓</span>',
+          cons: '<span style="color:var(--muted);">(polling...)</span>',
+          log: '<span class="ok">[Step 3/4] Kafka Recovers &rarr; Relay Succeeds!</span> Retry #2 delivers <code>msg_99</code> to Kafka and marks outbox SENT.'
+        },
+        {
+          xy: [773, 120], lbl: '4', hi: { boxConsTx: 'hi-ok', boxInbox: 'hi-ok', boxPayments: 'hi-ok' },
+          orders: '<span class="row-pill ok">id=42, $50, CREATED</span>',
+          outbox: '<span class="row-pill ok">msg_99: SENT ✓</span>',
+          kafka: '<span class="row-pill ok">offset=7 committed</span>',
+          cons: '<span class="row-pill ok">inbox: msg_99 ✓</span><span class="row-pill ok">pay: #42 (-$50) ✓</span>',
+          log: '<span class="ok">[Step 4/4] Full Recovery Complete ✓</span> Zero lost orders despite the Kafka outage during checkout!'
+        }
+      ],
+      dup_replay: [
+        {
+          xy: [773, 120], lbl: '1', hi: { boxConsTx: 'hi-ok', boxInbox: 'hi-ok', boxPayments: 'hi-ok' },
+          orders: '<span class="row-pill ok">id=42, $50</span>',
+          outbox: '<span class="row-pill ok">msg_99: SENT</span>',
+          kafka: '<span class="row-pill warn">offset=7 (uncommitted)</span>',
+          cons: '<span class="row-pill ok">inbox: msg_99 ✓</span><span class="row-pill ok">pay: #42 (-$50) ✓</span>',
+          log: '<span class="ok">[Step 1/4] Delivery #1 Committed in DB ✓</span> Worker inserted <code>inbox(msg_99)</code> + charged <code>$50</code>.'
+        },
+        {
+          xy: [626, 67], lbl: '2', hi: { boxConsSvc: 'hi-bad', boxKafka: 'hi-warn' },
+          orders: '<span class="row-pill ok">id=42, $50</span>',
+          outbox: '<span class="row-pill ok">msg_99: SENT</span>',
+          kafka: '<span class="row-pill warn">offset=7 (REPLAY!)</span>',
+          cons: '<span class="row-pill ok">inbox: msg_99 ✓</span><span class="row-pill ok">pay: #42 (-$50) ✓</span>',
+          log: '<span class="bad">[Step 2/4] Worker Crashes Before Kafka Offset Commit!</span> New worker restarts and Kafka redelivers <code>msg_99</code> (at-least-once semantics).'
+        },
+        {
+          xy: [773, 92], lbl: '3', hi: { boxInbox: 'hi-warn', boxConsSvc: 'hi-info' },
+          orders: '<span class="row-pill ok">id=42, $50</span>',
+          outbox: '<span class="row-pill ok">msg_99: SENT</span>',
+          kafka: '<span class="row-pill warn">offset=7 (delivery #2)</span>',
+          cons: '<span class="row-pill warn">PK CONFLICT: msg_99!</span><span class="row-pill ok">pay: #42 (unchanged)</span>',
+          log: '<span class="warn">[Step 3/4] Inbox Dedupe Catch!</span> <code>INSERT INTO inbox_messages (msg_99)</code> hits <strong>UNIQUE PRIMARY KEY CONFLICT</strong> &rarr; Payment skipped!'
+        },
+        {
+          xy: [482, 120], lbl: '4', hi: { boxInbox: 'hi-ok', boxPayments: 'hi-ok', boxKafka: 'hi-ok' },
+          orders: '<span class="row-pill ok">id=42, $50</span>',
+          outbox: '<span class="row-pill ok">msg_99: SENT</span>',
+          kafka: '<span class="row-pill ok">offset=7 committed ✓</span>',
+          cons: '<span class="row-pill ok">inbox: msg_99 ✓</span><span class="row-pill ok">Total Charged: $50 ✓</span>',
+          log: '<span class="ok">[Step 4/4] Exactly-Once Side Effect Achieved ✓</span> Duplicate safely acknowledged, offset committed, customer charged <strong>exactly $50</strong> (never $100)!'
+        }
+      ]
+    };
+
+    var curAnim = 'happy', stepIdx = 0, timer = null;
+    var ALL_BOXES = ['boxProdSvc','boxProdTx','boxOrders','boxOutbox','boxRelay','boxKafka','boxConsSvc','boxConsTx','boxInbox','boxPayments'];
+
+    function renderAnim() {
+      var frames = ANIM[curAnim];
+      var f = frames[stepIdx];
+      ALL_BOXES.forEach(function (id) {
+        var el = document.getElementById(id);
+        el.setAttribute('class', 'svg-box' + (f.hi[id] ? ' ' + f.hi[id] : ''));
+      });
+      var pkt = document.getElementById('pkt');
+      pkt.setAttribute('transform', 'translate(' + f.xy[0] + ', ' + f.xy[1] + ')');
+      document.getElementById('pktLbl').textContent = f.lbl;
+      document.getElementById('tblOrders').innerHTML = f.orders;
+      document.getElementById('tblOutbox').innerHTML = f.outbox;
+      document.getElementById('tblKafka').innerHTML = f.kafka;
+      document.getElementById('tblCons').innerHTML = f.cons;
+      document.getElementById('animLog').innerHTML = f.log;
+    }
+
+    function stopPlay() {
+      if (timer) { clearInterval(timer); timer = null; }
+      document.getElementById('animPlayBtn').innerHTML = '&#9654; Auto-Play';
+    }
+
+    document.getElementById('animPlayBtn').addEventListener('click', function () {
+      if (timer) { stopPlay(); return; }
+      if (stepIdx >= ANIM[curAnim].length - 1) stepIdx = 0;
+      renderAnim();
+      document.getElementById('animPlayBtn').innerHTML = '&#10074;&#10074; Pause';
+      timer = setInterval(function () {
+        if (stepIdx < ANIM[curAnim].length - 1) {
+          stepIdx++;
+          renderAnim();
+        } else {
+          stopPlay();
+        }
+      }, 1500);
+    });
+
+    document.getElementById('animStepBtn').addEventListener('click', function () {
+      stopPlay();
+      stepIdx = (stepIdx + 1) % ANIM[curAnim].length;
+      renderAnim();
+    });
+    document.getElementById('animResetBtn').addEventListener('click', function () {
+      stopPlay(); stepIdx = 0; renderAnim();
+    });
+
+    document.querySelectorAll('#animScBtns .t-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        stopPlay();
+        curAnim = b.getAttribute('data-a');
+        stepIdx = 0;
+        document.querySelectorAll('#animScBtns .t-btn').forEach(function (x) { x.className = 't-btn'; });
+        b.className = 't-btn on ' + (curAnim === 'happy' ? 'ok' : '');
+        renderAnim();
+      });
+    });
+    renderAnim();
+
+    /* ===== QUICK COMPARE: NAIVE VS OUTBOX ===== */
+    var DATA = {
+      naive: {
+        broker_down: {
+          nodes: [
+            ['1. Orders DB', 'COMMITTED ✓', 'ok'],
+            ['2. Kafka Publish', 'TIMEOUT ✗', 'bad'],
+            ['3. Payment Consumer', 'NEVER NOTIFIED', 'bad'],
+            ['4. Final State', 'DIVERGED!', 'bad']
+          ],
+          log: '<div class="ok">[Step 1] INSERT INTO orders (id=42) → Committed to Postgres.</div>' +
+               '<div class="bad">[Step 2] kafka.Publish(OrderCreated) → Network partition / Broker down!</div>' +
+               '<div class="bad">[BUG!] Order #42 exists in DB forever, but Payment &amp; Shipping NEVER received the event!</div>'
+        },
+        db_fail: {
+          nodes: [
+            ['1. Kafka Publish', 'SENT ✓', 'warn'],
+            ['2. Orders DB', 'ROLLBACK ✗', 'bad'],
+            ['3. Payment Consumer', 'CHARGED CARD!', 'bad'],
+            ['4. Final State', 'PHANTOM CHARGE!', 'bad']
+          ],
+          log: '<div class="warn">[Step 1] kafka.Publish(OrderCreated) → Succeeded!</div>' +
+               '<div class="bad">[Step 2] Postgres COMMIT failed (constraint / deadlock) → Rolled back!</div>' +
+               '<div class="bad">[BUG!] Customer was charged for Order #42 which does NOT exist in the database!</div>'
+        },
+        dup: {
+          nodes: [
+            ['1. Kafka Delivery #1', 'CHARGED $50', 'ok'],
+            ['2. Consumer Crash', 'NO OFFSET COMMIT', 'warn'],
+            ['3. Kafka Delivery #2', 'CHARGED $50 AGAIN!', 'bad'],
+            ['4. Final State', 'DOUBLE CHARGED!', 'bad']
+          ],
+          log: '<div class="ok">[Attempt 1] Consumer charges $50, then crashes before committing Kafka offset.</div>' +
+               '<div class="warn">[Attempt 2] Kafka redelivers message (at-least-once semantics).</div>' +
+               '<div class="bad">[BUG!] No Inbox/Idempotency check → Customer charged $100 for a $50 order!</div>'
+        }
+      },
+      outbox: {
+        broker_down: {
+          nodes: [
+            ['1. Local DB TX', 'ORDER + OUTBOX ✓', 'ok'],
+            ['2. Relay / CDC', 'RETRIES UNTIL UP', 'warn'],
+            ['3. Kafka Broker', 'DELIVERED ✓', 'ok'],
+            ['4. Final State', 'CONSISTENT ✓', 'ok']
+          ],
+          log: '<div class="ok">[Step 1] BEGIN TX: INSERT orders + INSERT outbox_events → Atomic Commit!</div>' +
+               '<div class="warn">[Step 2] Kafka is down for 20s → Relay/Debezium retries with backoff until broker recovers.</div>' +
+               '<div class="ok">[SAFE ✓] Zero lost events! DB and downstream services stay 100% consistent.</div>'
+        },
+        db_fail: {
+          nodes: [
+            ['1. Local DB TX', 'BOTH ROLLED BACK', 'ok'],
+            ['2. Outbox Table', '0 ROWS WRITTEN', 'ok'],
+            ['3. Kafka Broker', 'NOTHING SENT ✓', 'ok'],
+            ['4. Final State', 'CONSISTENT ✓', 'ok']
+          ],
+          log: '<div class="warn">[Step 1] BEGIN TX fails (constraint / deadlock) → Both orders AND outbox roll back atomically!</div>' +
+               '<div class="ok">[Step 2] Relay sees nothing to publish → Zero phantom events ever reach Kafka.</div>' +
+               '<div class="ok">[SAFE ✓] Impossible to charge a customer for a rolled-back order!</div>'
+        },
+        dup: {
+          nodes: [
+            ['1. Delivery #1', 'INBOX + CHARGE ✓', 'ok'],
+            ['2. Consumer Crash', 'REPLAYED BY KAFKA', 'warn'],
+            ['3. Delivery #2', 'PK CONFLICT → SKIP', 'ok'],
+            ['4. Final State', 'EXACTLY-ONCE ✓', 'ok']
+          ],
+          log: '<div class="ok">[Attempt 1] Local TX: INSERT inbox(msg_id) + Charge $50 → Committed! Crashed before offset commit.</div>' +
+               '<div class="warn">[Attempt 2] Kafka redelivers msg_id → Consumer attempts INSERT inbox(msg_id).</div>' +
+               '<div class="ok">[SAFE ✓] Unique key conflict detected → Duplicate skipped cleanly! Exactly $50 charged.</div>'
+        }
+      }
+    };
+
+    var mode = 'naive', sc = 'broker_down';
+    function render() {
+      var d = DATA[mode][sc];
+      document.getElementById('pipeNodes').innerHTML = d.nodes.map(function (n, idx) {
+        return '<div class="p-node ' + n[2] + '"><div class="p-k">Stage ' + (idx + 1) + '</div><div class="p-n">' + n[0] + '</div><span class="p-s">' + n[1] + '</span></div>';
+      }).join('');
+      document.getElementById('pipeTrace').innerHTML = d.log;
+    }
+
+    document.querySelectorAll('#modeBtns .t-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        mode = b.getAttribute('data-m');
+        document.querySelectorAll('#modeBtns .t-btn').forEach(function (x) { x.className = 't-btn'; });
+        b.className = 't-btn on ' + (mode === 'naive' ? 'bad' : 'ok');
+        render();
+      });
+    });
+    document.querySelectorAll('#scBtns .t-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        sc = b.getAttribute('data-s');
+        document.querySelectorAll('#scBtns .t-btn').forEach(function (x) { x.className = 't-btn'; });
+        b.className = 't-btn on';
+        render();
+      });
+    });
+    render();
+  })();
+  </script>
+  <script src="nav.js"></script>
+  <script src="terms.js"></script>
+</body>
+</html>

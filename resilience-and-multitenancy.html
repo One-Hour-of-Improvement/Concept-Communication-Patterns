@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 3: Circuit Breakers, Bulkheads &amp; Multi-Tenant Fairness</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="nav.css" />
+  <link rel="stylesheet" href="terms.css" />
+  <style>
+    .sim-box { border: 1.5px solid var(--border); border-radius: 10px; background: var(--paper); padding: 16px 18px; margin: 14px 0 22px; break-inside: avoid; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+    .c-btn {
+      font-family: inherit; font-size: 12px; font-weight: 700; padding: 6px 12px;
+      border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--ink); cursor: pointer;
+    }
+    .c-btn.ok { background: #059669; border-color: #059669; color: #fff; }
+    .c-btn.bad { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .c-btn.warn { background: #d97706; border-color: #d97706; color: #fff; }
+    .c-btn.on { background: #0284c7; border-color: #0284c7; color: #fff; }
+
+    .cb-states { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+    @media (max-width: 600px) { .cb-states { grid-template-columns: 1fr; } }
+    .cb-card { border: 2px solid var(--border); border-radius: 8px; padding: 10px 12px; text-align: center; opacity: 0.45; transition: all 0.2s ease; background: var(--bg); }
+    .cb-card.active { opacity: 1; transform: scale(1.02); }
+    .cb-card.closed.active { border-color: #059669; background: var(--ok-bg); }
+    .cb-card.open.active { border-color: #dc2626; background: var(--warn-bg); }
+    .cb-card.half.active { border-color: #d97706; background: var(--aws-bg); }
+    .cb-name { font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px; font-weight: 800; color: var(--ink); }
+    .cb-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .pools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+    @media (max-width: 640px) { .pools { grid-template-columns: 1fr; } }
+    .pool { border: 1.5px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--bg); }
+    .pool.ok { border-color: #059669; background: var(--ok-bg); }
+    .pool.bad { border-color: #dc2626; background: var(--warn-bg); }
+    .pool-t { font-weight: 800; font-size: 13px; color: var(--ink); }
+    .pool-bar { height: 8px; border-radius: 999px; background: rgba(148,163,184,0.3); margin: 7px 0 4px; overflow: hidden; }
+    .pool-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+    .pool.ok .pool-fill { background: #059669; }
+    .pool.bad .pool-fill { background: #dc2626; }
+    .pool-m { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: var(--muted); }
+
+    .log-box { background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 11px 14px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; line-height: 1.6; }
+    .log-box .ok { color: #34d399; font-weight: 700; }
+    .log-box .bad { color: #f87171; font-weight: 700; }
+    .log-box .warn { color: #fbbf24; font-weight: 700; }
+    html[data-theme="dark"] .sim-box { background: #0f172a; }
+    html[data-theme="dark"] .c-btn:not(.ok):not(.bad):not(.warn):not(.on) { background: #1e293b; color: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <header id="site-nav"></header>
+
+  <main class="page">
+    <header class="module-header">
+      <div class="eyebrow">Lab 3 of 4 &bull; Cards 5 &amp; 6: Failure Isolation &amp; Multi-Tenancy</div>
+      <h1><span class="term" data-term="Circuit Breaker" tabindex="0">Circuit Breakers</span>, <span class="term" data-term="Bulkhead" tabindex="0">Bulkheads</span> &amp; <span class="term" data-term="Noisy Neighbor" tabindex="0">Noisy Neighbors</span></h1>
+      <p class="subtitle">
+        Stop a single slow dependency from cascading into a full cluster outage, and protect shared multi-tenant event platforms with quotas, priority lanes, and <span class="term" data-term="Replay Window" tabindex="0">Replay Windows</span>.
+      </p>
+    </header>
+
+    <h2>1. Interactive <span class="term" data-term="Circuit Breaker" tabindex="0">Circuit Breaker</span> State Machine (Card 5)</h2>
+    <p>
+      Click <strong>Inject Failure</strong> 3 times to trip the breaker <code>OPEN</code>, then click <strong>Advance 30s Cooldown</strong> to enter <code>HALF-OPEN</code> and test a probe!
+    </p>
+    <section class="sim-box">
+      <div class="btn-row">
+        <button type="button" class="c-btn ok" id="cbOk">Send Healthy Call (200)</button>
+        <button type="button" class="c-btn bad" id="cbFail">Inject Failure (500 / Timeout)</button>
+        <button type="button" class="c-btn warn" id="cbCool">Advance 30s Cooldown</button>
+        <button type="button" class="c-btn" id="cbReset">Reset</button>
+      </div>
+      <div class="cb-states">
+        <div class="cb-card closed active" id="stClosed"><div class="cb-name">CLOSED</div><div class="cb-sub">Normal traffic flows through</div></div>
+        <div class="cb-card open" id="stOpen"><div class="cb-name">OPEN (Tripped!)</div><div class="cb-sub">Fail-fast fallback &bull; 0 downstream calls</div></div>
+        <div class="cb-card half" id="stHalf"><div class="cb-name">HALF-OPEN</div><div class="cb-sub">Testing 1 probe request</div></div>
+      </div>
+      <div class="log-box" id="cbLog"></div>
+    </section>
+
+    <h2>2. <span class="term" data-term="Bulkhead" tabindex="0">Bulkhead</span> Thread Isolation + <span class="term" data-term="Load Shedding" tabindex="0">Load Shedding</span></h2>
+    <p>
+      Toggle <strong>Hang Recommendations</strong> below: with separate thread pools (20 Payments / 10 Inventory / 5 Recs), a hanging optional service only saturates its own 5 threads while core checkout stays 100% healthy!
+    </p>
+    <section class="sim-box">
+      <div class="btn-row">
+        <button type="button" class="c-btn on" id="bhHealthy">All Dependencies Healthy</button>
+        <button type="button" class="c-btn" id="bhHang">Hang Recommendations (5s Timeout!)</button>
+      </div>
+      <div class="pools" id="bhPools"></div>
+      <div class="log-box" id="bhLog"></div>
+    </section>
+
+    <h2>3. <span class="term" data-term="Noisy Neighbor" tabindex="0">Noisy Neighbor</span> Isolation &amp; <span class="term" data-term="Replay Window" tabindex="0">Replay Windows</span> (Card 6)</h2>
+    <p>
+      Compare a <strong>Shared Kafka Partition</strong> (where a 10,000 events/s whale tenant starves a 10 events/s critical alert tenant) against Salesforce-style <strong>Multi-Tenant Fairness</strong>.
+    </p>
+    <section class="sim-box">
+      <div class="btn-row">
+        <button type="button" class="c-btn on" id="mtShared">Shared Partition (Noisy Neighbor Bug)</button>
+        <button type="button" class="c-btn" id="mtFair">Fairness: Quotas + Priority Lanes + Key Split</button>
+      </div>
+      <div class="pools" id="mtPools"></div>
+      <div class="log-box" id="mtLog"></div>
+    </section>
+
+    <div class="callout ok">
+      <span class="callout-title">Self-Service Recovery with <span class="term" data-term="Replay Window" tabindex="0">Replay Windows</span></span>
+      <strong>Salesforce</strong> keeps a <strong>72-hour replay window</strong> for platform events; <strong>LinkedIn</strong> retains Kafka application topics for <strong>7+ days</strong>. When a consumer crashes or deploys a bug, engineers simply fix the code, rewind the partition offset, and replay—no manual DB backup restores required (provided consumers are <span class="term" data-term="Idempotency" tabindex="0">Idempotent</span>!).
+    </div>
+
+    <aside class="eng-panel">
+      <div class="eng-panel-head">
+        <span class="eng-panel-kicker">Engineering Spotlight &bull; Netflix, AWS &amp; LinkedIn</span>
+        <div class="eng-panel-links">
+          <a class="eng-link" href="https://netflixtechblog.com/performance-under-load-3e6fa9a60581" target="_blank" rel="noopener">Netflix: Adaptive Concurrency &nearr;</a>
+          <a class="eng-link" href="https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/" target="_blank" rel="noopener">AWS: Load Shedding &nearr;</a>
+          <a class="eng-link" href="https://www.linkedin.com/blog/engineering/open-source/apache-kafka-trillion-messages" target="_blank" rel="noopener">LinkedIn: 7T Kafka Msgs &nearr;</a>
+        </div>
+      </div>
+      <div class="eng-panel-body">
+        <ul>
+          <li><strong>Netflix (Hystrix &rarr; Adaptive Concurrency):</strong> Static bulkheads require guessing thread-pool sizes. Netflix moved to TCP-inspired <em>Gradient / Vegas</em> limiters that auto-shrink concurrency the instant latency rises!</li>
+          <li><strong>AWS Load Shedding:</strong> Shed excess traffic early with <code>503</code> / <code>429</code> and prioritize critical health checks + checkout calls over background work.</li>
+          <li><strong>LinkedIn Kafka:</strong> Runs 7+ trillion msgs/day across isolated clusters with strict consumer lag SLOs &amp; 7-day replay retention.</li>
+        </ul>
+        <div class="eng-panel-fig">
+          <svg viewBox="0 0 280 108" font-family="Inter,sans-serif">
+            <text x="140" y="14" text-anchor="middle" font-size="10" font-weight="800" fill="#0f172a">Adaptive Concurrency (Netflix)</text>
+            <line x1="24" y1="88" x2="262" y2="88" stroke="#94a3b8" stroke-width="1.5"/>
+            <line x1="24" y1="24" x2="24" y2="88" stroke="#94a3b8" stroke-width="1.5"/>
+            <path d="M24 84 L120 40 L256 40" fill="none" stroke="#059669" stroke-width="2.5"/>
+            <path d="M120 40 Q170 42 256 76" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="4 3"/>
+            <line x1="120" y1="26" x2="120" y2="88" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="3 3"/>
+            <text x="120" y="23" text-anchor="middle" font-size="8.5" font-weight="800" fill="#0284c7">Optimal Limit</text>
+            <text x="200" y="34" font-size="8.5" font-weight="700" fill="#047857">With Shedding ✓</text>
+            <text x="195" y="80" font-size="8.5" font-weight="700" fill="#b91c1c">No Limit (Collapse)</text>
+          </svg>
+        </div>
+      </div>
+    </aside>
+
+    <div class="footer-nav no-print">
+      <a href="workflows-and-reliability.html">&larr; Lab 2: Workflows, Outbox &amp; Idempotency</a>
+      <a href="interview-drills.html">Next: Lab 4 — Scenario Drills &amp; Decision Playbook &rarr;</a>
+    </div>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+    // 1. Circuit Breaker State Machine
+    var state = 'closed', fails = 0;
+    function renderCB(msg) {
+      document.getElementById('stClosed').className = 'cb-card closed' + (state === 'closed' ? ' active' : '');
+      document.getElementById('stOpen').className = 'cb-card open' + (state === 'open' ? ' active' : '');
+      document.getElementById('stHalf').className = 'cb-card half' + (state === 'half' ? ' active' : '');
+      document.getElementById('cbLog').innerHTML = msg;
+    }
+    document.getElementById('cbOk').addEventListener('click', function () {
+      if (state === 'open') {
+        renderCB('<span class="warn">[OPEN] Call rejected immediately with cached fallback!</span> Downstream was NOT touched. Wait for 30s cooldown.');
+      } else if (state === 'half') {
+        state = 'closed'; fails = 0;
+        renderCB('<span class="ok">[HALF-OPEN &rarr; CLOSED ✓]</span> Probe succeeded! Circuit restored to normal traffic.');
+      } else {
+        fails = 0;
+        renderCB('<span class="ok">[CLOSED] 200 OK</span> — Downstream healthy (recent failures reset to 0/3).');
+      }
+    });
+    document.getElementById('cbFail').addEventListener('click', function () {
+      if (state === 'open') {
+        renderCB('<span class="warn">[OPEN] Already tripped!</span> Returning fallback in 1ms—saving caller thread pools.');
+      } else if (state === 'half') {
+        state = 'open';
+        renderCB('<span class="bad">[HALF-OPEN &rarr; OPEN ✗]</span> Probe failed! Dependency still unhealthy—reopening for another 30s.');
+      } else {
+        fails++;
+        if (fails >= 3) {
+          state = 'open';
+          renderCB('<span class="bad">[CLOSED &rarr; OPEN!]</span> 3 consecutive failures breached threshold! Circuit tripped—all calls now fail fast with fallback.');
+        } else {
+          renderCB('<span class="warn">[CLOSED] Failure ' + fails + '/3 recorded.</span> One more failure at 3/3 will trip the circuit OPEN.');
+        }
+      }
+    });
+    document.getElementById('cbCool').addEventListener('click', function () {
+      if (state === 'open') {
+        state = 'half';
+        renderCB('<span class="warn">[OPEN &rarr; HALF-OPEN]</span> 30s cooldown elapsed! Click Healthy Call or Inject Failure to run 1 probe request.');
+      } else {
+        renderCB('<span class="ok">Cooldown only applies when circuit is OPEN.</span> (Current state: ' + state.toUpperCase() + ')');
+      }
+    });
+    document.getElementById('cbReset').addEventListener('click', function () {
+      state = 'closed'; fails = 0;
+      renderCB('<span class="ok">[CLOSED] Ready.</span> Click "Inject Failure" 3 times to watch the circuit trip OPEN.');
+    });
+    renderCB('<span class="ok">[CLOSED] Ready.</span> Click "Inject Failure" 3 times to watch the circuit trip OPEN.');
+
+    // 2. Bulkhead Simulator
+    function renderBH(hung) {
+      document.getElementById('bhHealthy').className = 'c-btn' + (!hung ? ' on' : '');
+      document.getElementById('bhHang').className = 'c-btn' + (hung ? ' bad' : '');
+      var pools = [
+        { name: 'Payments Pool', used: 6, max: 20, cls: 'ok' },
+        { name: 'Inventory Pool', used: 4, max: 10, cls: 'ok' },
+        { name: 'Recommendations Pool', used: hung ? 5 : 2, max: 5, cls: hung ? 'bad' : 'ok' }
+      ];
+      document.getElementById('bhPools').innerHTML = pools.map(function (p) {
+        return '<div class="pool ' + p.cls + '"><div class="pool-t">' + p.name + '</div><div class="pool-bar"><div class="pool-fill" style="width:' + Math.round(p.used / p.max * 100) + '%"></div></div><div class="pool-m">' + p.used + ' / ' + p.max + ' threads busy</div></div>';
+      }).join('');
+      document.getElementById('bhLog').innerHTML = hung
+        ? '<span class="bad">[ISOLATED!]</span> Recommendations hung (5/5 threads full &rarr; returns empty fallback). <span class="ok">Payments (6/20) &amp; Inventory (4/10) are 100% UNAFFECTED!</span>'
+        : '<span class="ok">[HEALTHY]</span> All 3 isolated pools operating below 40% utilization. Edge admission control sheds excess load with 429/503.';
+    }
+    document.getElementById('bhHealthy').addEventListener('click', function () { renderBH(false); });
+    document.getElementById('bhHang').addEventListener('click', function () { renderBH(true); });
+    renderBH(false);
+
+    // 3. Multi-Tenant Fairness
+    function renderMT(fair) {
+      document.getElementById('mtShared').className = 'c-btn' + (!fair ? ' bad' : '');
+      document.getElementById('mtFair').className = 'c-btn' + (fair ? ' ok' : '');
+      var items = fair ? [
+        { name: 'Priority Lane (Critical)', pct: 12, cls: 'ok', meta: '10/s alerts &bull; Latency: 4ms ✓' },
+        { name: 'Dedicated Whale Shards', pct: 68, cls: 'ok', meta: 'Key-split 10K/s &bull; 429 quota enforced' },
+        { name: 'Standard Shared Pool', pct: 35, cls: 'ok', meta: 'Fair per-tenant quotas &bull; No lag ✓' }
+      ] : [
+        { name: 'Shared Partition #0', pct: 100, cls: 'bad', meta: 'Whale Tenant: 10,000/s SATURATED!' },
+        { name: 'Critical Alert Tenant', pct: 98, cls: 'bad', meta: '10/s stuck behind 500K backlog (lag: 50s!)' },
+        { name: 'Other Small Tenants', pct: 95, cls: 'bad', meta: 'Broker CPU pegged &rarr; cascading timeouts' }
+      ];
+      document.getElementById('mtPools').innerHTML = items.map(function (p) {
+        return '<div class="pool ' + p.cls + '"><div class="pool-t">' + p.name + '</div><div class="pool-bar"><div class="pool-fill" style="width:' + p.pct + '%"></div></div><div class="pool-m">' + p.meta + '</div></div>';
+      }).join('');
+      document.getElementById('mtLog').innerHTML = fair
+        ? '<span class="ok">[FAIRNESS ENFORCED ✓]</span> Per-tenant quotas (429 backoff), key splitting for the whale tenant, and dedicated priority lanes keep critical alerts at 4ms!'
+        : '<span class="bad">[NOISY NEIGHBOR COLLAPSE!]</span> One bulk tenant publishing 10K profile updates/sec saturates the shared partition and starves critical 10/s alerts!';
+    }
+    document.getElementById('mtShared').addEventListener('click', function () { renderMT(false); });
+    document.getElementById('mtFair').addEventListener('click', function () { renderMT(true); });
+    renderMT(false);
+  })();
+  </script>
+  <script src="nav.js"></script>
+  <script src="terms.js"></script>
+</body>
+</html>

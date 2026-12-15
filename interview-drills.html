@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 4: Scenario Drills &amp; Decision Playbook</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="nav.css" />
+  <link rel="stylesheet" href="terms.css" />
+  <style>
+    .quiz-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--code-bg); border: 1.5px solid var(--border);
+      border-radius: 8px; padding: 10px 15px; margin: 14px 0; font-size: 13px; font-weight: 700;
+    }
+    .quiz-score { font-family: "JetBrains Mono", Consolas, monospace; color: var(--accent); }
+    .q-card { border: 1.5px solid var(--border); border-radius: 9px; padding: 15px 17px; margin-bottom: 14px; background: var(--paper); break-inside: avoid; }
+    .q-num { font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; }
+    .q-prompt { font-size: 14.5px; font-weight: 700; margin: 4px 0 11px; color: var(--ink); }
+    .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    @media (max-width: 600px) { .opts { grid-template-columns: 1fr; } }
+    .opt-btn {
+      text-align: left; font-family: inherit; font-size: 13px; font-weight: 600;
+      padding: 9px 12px; border-radius: 7px; border: 1.5px solid var(--border);
+      background: var(--bg); color: var(--ink); cursor: pointer; transition: all 0.12s ease;
+    }
+    .opt-btn:hover:not(:disabled) { border-color: #0284c7; background: var(--accent-soft); }
+    .opt-btn.correct { border-color: #059669; background: var(--ok-bg); color: var(--ok); }
+    .opt-btn.wrong { border-color: #dc2626; background: var(--warn-bg); color: var(--warn); }
+    .q-exp { display: none; margin-top: 10px; padding: 10px 13px; border-radius: 7px; background: #0f172a; color: #e2e8f0; font-size: 12.5px; line-height: 1.55; }
+    .q-exp.on { display: block; }
+    .q-exp strong { color: #38bdf8; }
+    .reset-btn { background: transparent; border: 1px solid var(--border); color: var(--ink); font-family: inherit; font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 6px; cursor: pointer; }
+    html[data-theme="dark"] .q-card { background: #0f172a; }
+    html[data-theme="dark"] .opt-btn { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <header id="site-nav"></header>
+
+  <main class="page">
+    <header class="module-header">
+      <div class="eyebrow">Lab 4 of 4 &bull; Interview Readiness (All 6 Cards)</div>
+      <h1>Scenario Drills &amp; Communication Decision Playbook</h1>
+      <p class="subtitle">
+        Test your instincts across all 6 communication pattern cards, then bookmark the quick-reference matrix below for system design interviews.
+      </p>
+    </header>
+
+    <h2>1. Rapid-Fire Interview Scenarios (6 Questions)</h2>
+    <div class="quiz-bar">
+      <span>Pick the best architectural answer to reveal the production reasoning.</span>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span class="quiz-score" id="scoreBadge">Score: 0 / 6</span>
+        <button type="button" class="reset-btn" id="resetQuiz">Reset</button>
+      </div>
+    </div>
+    <div id="quizHost"></div>
+
+    <h2>2. Quick-Reference: "Which Communication Pattern When?"</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 28%;">Symptom / Requirement</th>
+          <th style="width: 28%;">Go-To Pattern</th>
+          <th>Key Trade-Off to Mention</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Immediate yes/no decision (checkout auth, ride lock)</td>
+          <td><strong>Sync RPC + <span class="term" data-term="Propagated Deadline" tabindex="0">Propagated Deadline</span></strong></td>
+          <td>Tight <span class="term" data-term="Temporal Coupling" tabindex="0">Temporal Coupling</span>; must enforce timeouts &amp; circuit breakers.</td>
+        </tr>
+        <tr>
+          <td>10 parallel read calls causing slow p99 tails</td>
+          <td><strong>Cap Fan-Out + <span class="term" data-term="Hedged Requests" tabindex="0">Hedged Requests</span></strong></td>
+          <td>Adds ~10–20% extra read load; ONLY safe for idempotent reads.</td>
+        </tr>
+        <tr>
+          <td>Multi-step payment/booking with rollback</td>
+          <td><strong><span class="term" data-term="Orchestration" tabindex="0">Orchestration</span> (Temporal/Saga)</strong></td>
+          <td>Centralizes audit/rollback; orchestrator must be highly available.</td>
+        </tr>
+        <tr>
+          <td>1-to-100 extensible domain notifications</td>
+          <td><strong><span class="term" data-term="Choreography" tabindex="0">Choreography</span> (Kafka Events)</strong></td>
+          <td>Eventual consistency + emergent tracing complexity.</td>
+        </tr>
+        <tr>
+          <td>DB commit succeeds, Kafka publish crashes</td>
+          <td><strong><span class="term" data-term="Outbox / Inbox" tabindex="0">Outbox / Inbox</span> + <span class="term" data-term="Idempotency" tabindex="0">Idempotency</span></strong></td>
+          <td>Small relay lag (ms); turns at-least-once into exactly-once side effects.</td>
+        </tr>
+        <tr>
+          <td>Optional dependency hangs &amp; starves checkout</td>
+          <td><strong><span class="term" data-term="Circuit Breaker" tabindex="0">Circuit Breaker</span> + <span class="term" data-term="Bulkhead" tabindex="0">Bulkhead</span></strong></td>
+          <td>Lower average pool utilization in exchange for blast-radius isolation.</td>
+        </tr>
+        <tr>
+          <td>Whale tenant (10K/s) starves critical alerts (10/s)</td>
+          <td><strong>Priority Lanes + Quotas + Key Split</strong></td>
+          <td>Extra topic/partition management; pair with <span class="term" data-term="Replay Window" tabindex="0">Replay Windows</span>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="footer-nav no-print">
+      <a href="resilience-and-multitenancy.html">&larr; Lab 3: Circuit Breakers, Bulkheads &amp; Fairness</a>
+      <a href="index.html">Back to Hub &rarr;</a>
+    </div>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+    var QS = [
+      {
+        q: 'Your homepage API fans out in parallel to 10 microservices, each with a 99% chance of replying under 50 ms (p99 = 50 ms). Roughly what % of user requests will hit at least one slow outlier?',
+        opts: ['1% (still p99)', '~5%', '~10% (Tail at Scale!)', '~50%'],
+        ans: 2,
+        exp: '<strong>Tail at Scale:</strong> 1 &minus; 0.99<sup>10</sup> &approx; <strong>9.6% (~10%)</strong>! That is why Netflix caps parallel fan-out width to single digits and uses hedged requests for idempotent reads.'
+      },
+      {
+        q: 'A 3-hop sync chain has a 300 ms SLO. Hop 1 accidentally takes 285 ms. How do you stop Hop 2 & Hop 3 from wasting DB CPU on a request the client is about to time out?',
+        opts: ['Increase Hop 2 retry count', 'Propagate an absolute deadline & fail fast on entry', 'Switch Hop 2 to UDP', 'Use a larger thread pool'],
+        ans: 1,
+        exp: '<strong>Propagated Deadlines (Uber/gRPC):</strong> Pass the absolute expiration timestamp down every hop. Hop 2 checks remaining budget (15 ms &lt; min needed) and immediately aborts without touching the DB.'
+      },
+      {
+        q: 'You are designing a ride-booking payment & driver-payout workflow requiring strict sequencing, audit trails, and compensating refunds on failure. Which pattern fits best?',
+        opts: ['Pure Event Choreography', 'Centralized Workflow Orchestration (e.g., Temporal)', 'Fire-and-forget Webhooks', 'Shared-memory polling'],
+        ans: 1,
+        exp: '<strong>Orchestration (Card 3):</strong> Choose orchestration (Uber Cadence/Temporal, Netflix signup) for clear ownership, audit trails, and compensating transactions. Save choreography for extensible 1-to-many fan-out like profile updates.'
+      },
+      {
+        q: 'Your Order Service commits to Postgres and then calls kafka.Publish(). During a brief Kafka outage, orders are saved in Postgres but Shipping never receives them. What fixes this permanently?',
+        opts: ['Publish to Kafka BEFORE DB commit', 'Transactional Outbox (same DB TX) + Relay/CDC', 'Increase Kafka client timeout to 60s', 'Switch Kafka to at-most-once delivery'],
+        ans: 1,
+        exp: '<strong>Transactional Outbox (Card 4):</strong> Publishing before DB commit just flips the bug (phantom shipments on DB rollback!). Writing Order + Outbox in 1 local DB transaction guarantees atomic consistency.'
+      },
+      {
+        q: 'Your Recommendations service starts hanging for 10 seconds, exhausting the shared HTTP thread pool and taking down Payments. Which pair of patterns isolates this blast radius?',
+        opts: ['Hedged Requests + Gzip', 'Bulkheads (separate pools) + Circuit Breaker', 'Larger Queue + Infinite Retries', 'Sticky Sessions + Sharding'],
+        ans: 1,
+        exp: '<strong>Bulkheads + Circuit Breaker (Card 5):</strong> Bulkheads cap Recommendations to its own small pool (e.g., 5 threads) while Payments keeps 20 threads; the Circuit Breaker trips OPEN to return an instant fallback.'
+      },
+      {
+        q: 'On a multi-tenant Kafka platform, Tenant A bursts 10,000 bulk profile events/sec and delays Tenant B\'s 10/sec critical security alerts on the same partition. What is the cleanest fix?',
+        opts: ['Increase consumer memory only', 'Priority lanes + per-tenant quotas (429) + key splitting for whales', 'Disable Kafka retention', 'Merge all tenants into 1 partition'],
+        ans: 1,
+        exp: '<strong>Multi-Tenant Fairness (Card 6):</strong> Separate critical alerts into priority lanes, enforce per-tenant rate quotas with 429 backpressure, and split whale tenants across dedicated/sharded keys.'
+      }
+    ];
+
+    var host = document.getElementById('quizHost'), scoreEl = document.getElementById('scoreBadge');
+    var answered = {}, correctCount = 0;
+
+    function render() {
+      answered = {}; correctCount = 0;
+      scoreEl.textContent = 'Score: 0 / ' + QS.length;
+      host.innerHTML = QS.map(function (item, qi) {
+        return '<div class="q-card" data-qi="' + qi + '">' +
+          '<div class="q-num">Scenario ' + (qi + 1) + ' of ' + QS.length + '</div>' +
+          '<div class="q-prompt">' + item.q + '</div>' +
+          '<div class="opts">' + item.opts.map(function (o, oi) {
+            return '<button type="button" class="opt-btn" data-oi="' + oi + '">' + o + '</button>';
+          }).join('') + '</div>' +
+          '<div class="q-exp">' + item.exp + '</div>' +
+        '</div>';
+      }).join('');
+
+      host.querySelectorAll('.opt-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var card = btn.closest('.q-card');
+          var qi = Number(card.getAttribute('data-qi'));
+          if (answered[qi]) return;
+          answered[qi] = true;
+          var oi = Number(btn.getAttribute('data-oi'));
+          var correct = QS[qi].ans;
+          card.querySelectorAll('.opt-btn').forEach(function (b, idx) {
+            b.disabled = true;
+            if (idx === correct) b.classList.add('correct');
+            else if (idx === oi) b.classList.add('wrong');
+          });
+          if (oi === correct) correctCount++;
+          scoreEl.textContent = 'Score: ' + correctCount + ' / ' + QS.length;
+          card.querySelector('.q-exp').classList.add('on');
+        });
+      });
+    }
+
+    document.getElementById('resetQuiz').addEventListener('click', render);
+    render();
+  })();
+  </script>
+  <script src="nav.js"></script>
+  <script src="terms.js"></script>
+</body>
+</html>

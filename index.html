@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Communication Patterns — One Hour of Improvement</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="nav.css" />
+  <link rel="stylesheet" href="terms.css" />
+  <style>
+    .ico { width: 15px; height: 15px; vertical-align: -2px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; margin-right: 5px; }
+    .co-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 14px 0 20px; }
+    .co-card { border: 1.5px solid var(--border); border-top: 3px solid var(--accent); border-radius: 8px; padding: 12px 14px; background: var(--paper); break-inside: avoid; }
+    .co-card .co-name { font-weight: 800; font-size: 13.5px; color: var(--accent); margin-bottom: 4px; }
+    .co-card p { font-size: 12.5px; color: var(--muted); margin: 0; }
+    html[data-theme="dark"] .co-card { background: #0f172a; }
+  </style>
+</head>
+<body>
+  <header id="site-nav"></header>
+
+  <main class="page">
+    <header class="module-header">
+      <div class="eyebrow">One Hour of Improvement &bull; System Design Fundamentals</div>
+      <h1>Distributed Communication Patterns</h1>
+      <p class="subtitle">
+        How Netflix, Uber, LinkedIn, and Salesforce choose between synchronous RPC and asynchronous messaging, tame <span class="term" data-term="Tail at Scale" tabindex="0">Tail at Scale</span> latency, prevent <span class="term" data-term="Dual-Write Bug" tabindex="0">Dual-Write Bugs</span>, isolate partial failures with <span class="term" data-term="Circuit Breaker" tabindex="0">Circuit Breakers</span> &amp; <span class="term" data-term="Bulkhead" tabindex="0">Bulkheads</span>, and protect shared event platforms from <span class="term" data-term="Noisy Neighbor" tabindex="0">Noisy Neighbors</span>. <em>(Hover dotted terms; click for diagrams &amp; analogies.)</em>
+      </p>
+      <div class="meta-row">
+        <span class="badge core">4 Interactive Labs</span>
+        <span class="badge">All 6 SystemOverflow Cards Covered</span>
+        <span class="badge">100% Offline + A4 Print</span>
+      </div>
+    </header>
+
+    <h2>The 1-Hour Learning Path</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 11%;">Lab</th>
+          <th style="width: 33%;">Title</th>
+          <th style="width: 11%;">Time</th>
+          <th>What You Will Master</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong><a href="latency-and-tail-scale.html">Lab 1</a></strong></td>
+          <td><a href="latency-and-tail-scale.html">Tail-at-Scale &amp; Deadline Budgets</a></td>
+          <td>15 min</td>
+          <td>Interactive <span class="term" data-term="Tail at Scale" tabindex="0">Tail at Scale</span> simulator (<code>1 &minus; (1&minus;p)<sup>N</sup></code>), <span class="term" data-term="Propagated Deadline" tabindex="0">Propagated Deadlines</span>, and <span class="term" data-term="Hedged Requests" tabindex="0">Hedged Requests</span> (Cards 1 &amp; 2).</td>
+        </tr>
+        <tr>
+          <td><strong><a href="workflows-and-reliability.html">Lab 2</a></strong></td>
+          <td><a href="workflows-and-reliability.html">Workflows, Outbox &amp; Idempotency</a></td>
+          <td>15 min</td>
+          <td><span class="term" data-term="Orchestration" tabindex="0">Orchestration</span> vs. <span class="term" data-term="Choreography" tabindex="0">Choreography</span> + interactive <span class="term" data-term="Dual-Write Bug" tabindex="0">Dual-Write</span> vs. <span class="term" data-term="Outbox / Inbox" tabindex="0">Outbox / Inbox</span> crash simulator (Cards 3 &amp; 4).</td>
+        </tr>
+        <tr>
+          <td><strong><a href="resilience-and-multitenancy.html">Lab 3</a></strong></td>
+          <td><a href="resilience-and-multitenancy.html">Circuit Breakers, Bulkheads &amp; Fairness</a></td>
+          <td>15 min</td>
+          <td>Live <span class="term" data-term="Circuit Breaker" tabindex="0">Circuit Breaker</span> state machine + <span class="term" data-term="Bulkhead" tabindex="0">Bulkhead</span> thread pools + <span class="term" data-term="Noisy Neighbor" tabindex="0">Noisy Neighbor</span> isolation &amp; <span class="term" data-term="Replay Window" tabindex="0">Replay Windows</span> (Cards 5 &amp; 6).</td>
+        </tr>
+        <tr>
+          <td><strong><a href="interview-drills.html">Lab 4</a></strong></td>
+          <td><a href="interview-drills.html">Scenario Drills &amp; Decision Playbook</a></td>
+          <td>15 min</td>
+          <td>6 rapid-fire interview scenarios across all 6 cards + quick-reference "Which Pattern When?" matrix.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Synchronous RPC vs. Asynchronous Messaging (Card 1)</h2>
+    <figure class="diagram-figure">
+      <svg viewBox="0 0 860 225" xmlns="http://www.w3.org/2000/svg" font-family="Inter, -apple-system, sans-serif">
+        <defs>
+          <marker id="arrB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626"/></marker>
+          <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/></marker>
+        </defs>
+        <!-- TOP: SYNC -->
+        <rect x="10" y="10" width="840" height="92" rx="10" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.5"/>
+        <text x="26" y="32" fill="#991b1b" font-size="12.5" font-weight="800">A. SYNCHRONOUS RPC (Tight Temporal Coupling &mdash; Caller Blocks)</text>
+        <rect x="26" y="44" width="128" height="44" rx="7" fill="#fff" stroke="#2563eb" stroke-width="2"/>
+        <text x="90" y="70" text-anchor="middle" fill="#1e3a8a" font-size="12" font-weight="800">Checkout API</text>
+        <line x1="154" y1="60" x2="254" y2="60" stroke="#dc2626" stroke-width="2" marker-end="url(#arrB)"/>
+        <text x="204" y="53" text-anchor="middle" fill="#991b1b" font-size="10.5" font-weight="700">1. Wait (50ms)</text>
+        <rect x="260" y="44" width="140" height="44" rx="7" fill="#fff" stroke="#dc2626" stroke-width="2"/>
+        <text x="330" y="70" text-anchor="middle" fill="#991b1b" font-size="12" font-weight="800">Payment Svc</text>
+        <line x1="400" y1="60" x2="500" y2="60" stroke="#dc2626" stroke-width="2" marker-end="url(#arrB)"/>
+        <text x="450" y="53" text-anchor="middle" fill="#991b1b" font-size="10.5" font-weight="700">2. Wait (80ms)</text>
+        <rect x="506" y="44" width="140" height="44" rx="7" fill="#fff" stroke="#dc2626" stroke-width="2"/>
+        <text x="576" y="70" text-anchor="middle" fill="#991b1b" font-size="12" font-weight="800">Bank Gateway</text>
+        <rect x="666" y="44" width="170" height="44" rx="7" fill="#fee2e2" stroke="#dc2626"/>
+        <text x="751" y="63" text-anchor="middle" fill="#991b1b" font-size="11" font-weight="800">Immediate Yes/No</text>
+        <text x="751" y="79" text-anchor="middle" fill="#7f1d1d" font-size="10">Failure propagates upstream</text>
+
+        <!-- BOTTOM: ASYNC -->
+        <rect x="10" y="118" width="840" height="96" rx="10" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5"/>
+        <text x="26" y="140" fill="#065f46" font-size="12.5" font-weight="800">B. ASYNCHRONOUS MESSAGING (Decoupled in Time &mdash; Absorbs Bursts &amp; Fan-Out)</text>
+        <rect x="26" y="154" width="128" height="44" rx="7" fill="#fff" stroke="#2563eb" stroke-width="2"/>
+        <text x="90" y="180" text-anchor="middle" fill="#1e3a8a" font-size="12" font-weight="800">Trip Service</text>
+        <line x1="154" y1="176" x2="254" y2="176" stroke="#059669" stroke-width="2" marker-end="url(#arrG)"/>
+        <text x="204" y="168" text-anchor="middle" fill="#047857" font-size="10.5" font-weight="700">Publish (2ms) ✓</text>
+        <rect x="260" y="152" width="150" height="48" rx="7" fill="#fff" stroke="#059669" stroke-width="2"/>
+        <text x="335" y="173" text-anchor="middle" fill="#065f46" font-size="12" font-weight="800">Kafka Broker</text>
+        <text x="335" y="189" text-anchor="middle" fill="#047857" font-size="10">7-day replay log</text>
+        <line x1="410" y1="166" x2="500" y2="156" stroke="#059669" stroke-width="1.8" marker-end="url(#arrG)"/>
+        <line x1="410" y1="176" x2="500" y2="176" stroke="#059669" stroke-width="1.8" marker-end="url(#arrG)"/>
+        <line x1="410" y1="186" x2="500" y2="196" stroke="#059669" stroke-width="1.8" marker-end="url(#arrG)"/>
+        <rect x="506" y="144" width="140" height="20" rx="4" fill="#fff" stroke="#059669"/><text x="576" y="158" text-anchor="middle" fill="#065f46" font-size="10.5" font-weight="700">Fraud Scoring</text>
+        <rect x="506" y="166" width="140" height="20" rx="4" fill="#fff" stroke="#059669"/><text x="576" y="180" text-anchor="middle" fill="#065f46" font-size="10.5" font-weight="700">Notifications</text>
+        <rect x="506" y="188" width="140" height="20" rx="4" fill="#fff" stroke="#059669"/><text x="576" y="202" text-anchor="middle" fill="#065f46" font-size="10.5" font-weight="700">Analytics Pipeline</text>
+        <rect x="666" y="152" width="170" height="48" rx="7" fill="#d1fae5" stroke="#059669"/>
+        <text x="751" y="172" text-anchor="middle" fill="#065f46" font-size="11" font-weight="800">Eventual Consistency</text>
+        <text x="751" y="188" text-anchor="middle" fill="#047857" font-size="10">Needs Idempotent Consumers</text>
+      </svg>
+      <figcaption>Figure 1 — Synchronous Blocking RPC vs. Asynchronous Decoupled Eventing.</figcaption>
+    </figure>
+
+    <div class="walkthrough">
+      <div class="walkthrough-title">How to Choose in 10 Seconds</div>
+      <ol>
+        <li><strong>Need an immediate Yes/No + strict sequencing?</strong> (Checkout payment auth, seat hold, ride acceptance) &rarr; Use <strong>Synchronous RPC</strong> with strict <span class="term" data-term="Propagated Deadline" tabindex="0">Propagated Deadlines</span>, <span class="term" data-term="Circuit Breaker" tabindex="0">Circuit Breakers</span>, and <span class="term" data-term="Bulkhead" tabindex="0">Bulkheads</span>.</li>
+        <li><strong>Can tolerate seconds of lag + need 1-to-many fan-out?</strong> (Notifications, fraud detection, audit logs, feed updates) &rarr; Use <strong>Asynchronous Messaging</strong> with <span class="term" data-term="Outbox / Inbox" tabindex="0">Outbox / Inbox</span> and <span class="term" data-term="Idempotency" tabindex="0">Idempotency</span>.</li>
+      </ol>
+    </div>
+
+    <h2>Real-World Benchmarks to Cite in Interviews</h2>
+    <div class="co-grid">
+      <div class="co-card">
+        <div class="co-name">Netflix</div>
+        <p><strong>10–50 ms</strong> per-hop sync budgets, single-digit fan-out cap, Hystrix circuit breakers &amp; request collapsing cut p99 by <strong>30–50%</strong>.</p>
+      </div>
+      <div class="co-card">
+        <div class="co-name">Uber</div>
+        <p>Time-bounded RPC + propagated deadlines for ride writes; <strong>Cadence/Temporal</strong> orchestration for trip sagas; async events for fraud/analytics.</p>
+      </div>
+      <div class="co-card">
+        <div class="co-name">LinkedIn</div>
+        <p><strong>7+ trillion</strong> Kafka msgs/day with low-ms publish latency, <strong>7-day</strong> retention, and idempotent sequence-numbered consumers.</p>
+      </div>
+      <div class="co-card">
+        <div class="co-name">Salesforce</div>
+        <p>Multi-tenant platform events with <strong>72-hour replay windows</strong>, per-tenant quotas, 429 backpressure, and automated consumer throttling.</p>
+      </div>
+    </div>
+
+    <div class="analogy-box">
+      <span class="analogy-title">Real-World Analogy: Phone Call vs. Postal Mail</span>
+      A <strong>Phone Call</strong> (Synchronous RPC) gives you an instant answer, but if the other person puts you on hold, you are stuck doing nothing (<span class="term" data-term="Temporal Coupling" tabindex="0">Temporal Coupling</span>). <strong>Postal Mail</strong> (Async Messaging) lets you drop 100 letters in the mailbox in 2 seconds and walk away—but delivery is eventually consistent, and if a letter arrives twice, the receiver needs a tracking number (<span class="term" data-term="Idempotency" tabindex="0">Idempotency</span>) so they don't pay the bill twice!
+    </div>
+
+    <h2 id="references">References &amp; Real-World Engineering Blogs</h2>
+    <p>
+      Deep-dive primary sources from the engineering teams that built and battle-tested these patterns at planetary scale:
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 17%;">Company</th>
+          <th style="width: 37%;">Engineering Blog / Paper</th>
+          <th style="width: 20%;">Topic</th>
+          <th>Key Takeaway</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Google</strong></td>
+          <td><a href="https://research.google/pubs/the-tail-at-scale/" target="_blank" rel="noopener">The Tail at Scale (Dean &amp; Barroso) &nearr;</a></td>
+          <td>Tail Latency &amp; Hedging</td>
+          <td>100-node fan-out turns a 1% tail into 63% slow requests; Hedged &amp; Tied Requests slash p99.9.</td>
+        </tr>
+        <tr>
+          <td><strong>Stripe</strong></td>
+          <td><a href="https://stripe.com/blog/idempotency" target="_blank" rel="noopener">Designing Robust &amp; Predictable APIs with Idempotency &nearr;</a></td>
+          <td>Idempotency Keys</td>
+          <td>ACID-backed <code>Idempotency-Key</code> replay, parameter mismatch rejection, and 24-hr pruning.</td>
+        </tr>
+        <tr>
+          <td><strong>Debezium</strong></td>
+          <td><a href="https://debezium.io/blog/2019/02/19/reliable-microservices-data-exchange-with-the-outbox-pattern/" target="_blank" rel="noopener">Reliable Microservices Data Exchange with the Outbox Pattern &nearr;</a></td>
+          <td>Outbox + CDC</td>
+          <td>Tail Postgres WAL / MySQL binlog with Outbox Event Router SMT—zero DB polling overhead.</td>
+        </tr>
+        <tr>
+          <td><strong>Airbnb</strong></td>
+          <td><a href="https://medium.com/airbnb-engineering/avoiding-double-payments-in-a-distributed-payments-system-2981f6b070bb" target="_blank" rel="noopener">Avoiding Double Payments (Orpheus) &nearr;</a></td>
+          <td>Payment Idempotency</td>
+          <td>Lease-based idempotency library preventing duplicate charges across distributed payment services.</td>
+        </tr>
+        <tr>
+          <td><strong>AWS</strong></td>
+          <td><a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/" target="_blank" rel="noopener">Making Retries Safe with Idempotent APIs &nearr;</a></td>
+          <td>Idempotency &amp; Retries</td>
+          <td>Bind idempotency token storage atomically to the business state mutation.</td>
+        </tr>
+        <tr>
+          <td><strong>AWS</strong></td>
+          <td><a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/" target="_blank" rel="noopener">Timeouts, Retries, and Backoff with Jitter &nearr;</a></td>
+          <td>Backoff &amp; Jitter</td>
+          <td>Full Jitter breaks synchronized retry storms and avoids multi-tier retry amplification.</td>
+        </tr>
+        <tr>
+          <td><strong>AWS</strong></td>
+          <td><a href="https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/" target="_blank" rel="noopener">Using Load Shedding to Avoid Overload &nearr;</a></td>
+          <td>Load Shedding</td>
+          <td>Reject excess load early with 503/429 while prioritizing critical &amp; health-check traffic.</td>
+        </tr>
+        <tr>
+          <td><strong>Netflix</strong></td>
+          <td><a href="https://netflixtechblog.com/performance-under-load-3e6fa9a60581" target="_blank" rel="noopener">Performance Under Load: Adaptive Concurrency Limits &nearr;</a></td>
+          <td>Dynamic Bulkheads</td>
+          <td>Replaces static Hystrix thread-pool guesswork with TCP Vegas/Gradient adaptive limits.</td>
+        </tr>
+        <tr>
+          <td><strong>Netflix</strong></td>
+          <td><a href="https://netflixtechblog.com/fault-tolerance-in-a-high-volume-distributed-system-91ab4faae74a" target="_blank" rel="noopener">Fault Tolerance in a High Volume Distributed System (Hystrix) &nearr;</a></td>
+          <td>Circuit Breakers</td>
+          <td>How Hystrix isolated billions of calls/day to prevent cascading thread-pool exhaustion.</td>
+        </tr>
+        <tr>
+          <td><strong>LinkedIn</strong></td>
+          <td><a href="https://www.linkedin.com/blog/engineering/open-source/apache-kafka-trillion-messages" target="_blank" rel="noopener">How LinkedIn Scales Apache Kafka to 7+ Trillion Messages/Day &nearr;</a></td>
+          <td>Async Eventing</td>
+          <td>Multi-cluster Kafka architecture, low-ms publish latency, and 7-day replay retention.</td>
+        </tr>
+        <tr>
+          <td><strong>Uber / CNCF</strong></td>
+          <td><a href="https://cadenceworkflow.io/blog" target="_blank" rel="noopener">Cadence Workflow Engineering Blog &nearr;</a></td>
+          <td>Orchestration</td>
+          <td>Durable stateful workflow orchestration for ride lifecycles, payouts, and sagas.</td>
+        </tr>
+        <tr>
+          <td><strong>Salesforce</strong></td>
+          <td><a href="https://developer.salesforce.com/docs/atlas.en-us.platform_events.meta/platform_events/platform_events_intro.htm" target="_blank" rel="noopener">Platform Events Architecture &amp; Replay Windows &nearr;</a></td>
+          <td>Multi-Tenant Fairness</td>
+          <td>72-hour event replay, per-tenant quotas, 429 backpressure, and subscription throttling.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="footer-nav no-print">
+      <span></span>
+      <a href="latency-and-tail-scale.html">Start Lab 1: Tail-at-Scale &amp; Deadline Budgets &rarr;</a>
+    </div>
+  </main>
+
+  <script src="nav.js"></script>
+  <script src="terms.js"></script>
+</body>
+</html>

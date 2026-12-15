@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 1: Tail-at-Scale &amp; Propagated Deadline Budgets</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="nav.css" />
+  <link rel="stylesheet" href="terms.css" />
+  <style>
+    .sim-box { border: 1.5px solid var(--border); border-radius: 10px; background: var(--paper); padding: 16px 18px; margin: 14px 0 22px; break-inside: avoid; }
+    .sim-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .sim-title { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); display: inline-flex; align-items: center; gap: 6px; }
+    .ico { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    .ctrl-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .ctrl { border: 1px solid var(--border-light); border-radius: 8px; padding: 10px 12px; background: var(--bg); }
+    .ctrl label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 5px; color: var(--ink); }
+    .ctrl span { font-family: "JetBrains Mono", Consolas, monospace; color: var(--accent); }
+    .ctrl input[type="range"] { width: 100%; cursor: pointer; }
+    .node-grid { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+    .svc-chip {
+      font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; font-weight: 700;
+      padding: 5px 9px; border-radius: 6px; border: 1.5px solid #059669;
+      background: var(--ok-bg); color: var(--ok); transition: all 0.2s ease;
+    }
+    .svc-chip.slow { border-color: #dc2626; background: var(--warn-bg); color: var(--warn); }
+    .sim-btn {
+      font-family: inherit; font-size: 12px; font-weight: 700; padding: 6px 12px;
+      border-radius: 7px; border: 1px solid #0284c7; background: #0284c7; color: #fff; cursor: pointer;
+    }
+    .sim-btn:hover { background: #0369a1; }
+    .out-bar {
+      background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 11px 14px;
+      font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; line-height: 1.65;
+    }
+    .out-bar .ok { color: #34d399; font-weight: 700; }
+    .out-bar .warn { color: #fbbf24; font-weight: 700; }
+    .out-bar .bad { color: #f87171; font-weight: 700; }
+    .out-bar .hi { color: #38bdf8; font-weight: 700; }
+
+    /* Interactive SVG Statistical Chart */
+    .chart-wrap {
+      background: #ffffff;
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 12px 8px;
+      margin-bottom: 12px;
+      overflow-x: auto;
+    }
+    .chart-wrap svg { display: block; width: 100%; min-width: 580px; height: auto; }
+    .chart-bar-col { cursor: pointer; }
+    .chart-bar-col:hover rect.col-bg { fill: rgba(2, 132, 199, 0.08); }
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #334155;
+    }
+    .leg-items { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .leg-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+    .hedge-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #0f4c81;
+      cursor: pointer;
+      user-select: none;
+    }
+    .chart-explain {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+    .chart-explain p { margin: 0 0 5px; }
+    .chart-explain p:last-child { margin-bottom: 0; }
+
+    /* Deadline Budget Bar */
+    .budget-bar { display: flex; height: 34px; border-radius: 8px; overflow: hidden; border: 1.5px solid var(--border); margin: 10px 0 12px; background: var(--code-bg); }
+    .b-seg { display: flex; align-items: center; justify-content: center; font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; transition: width 0.2s ease; }
+    .b-edge { background: #475569; }
+    .b-h1 { background: #2563eb; }
+    .b-h2 { background: #7c3aed; }
+    .b-fan { background: #d97706; }
+    .b-over { background: #dc2626; }
+    html[data-theme="dark"] .sim-box { background: #0f172a; }
+    html[data-theme="dark"] .ctrl { background: #111827; border-color: #263449; }
+  </style>
+</head>
+<body>
+  <header id="site-nav"></header>
+
+  <main class="page">
+    <header class="module-header">
+      <div class="eyebrow">Lab 1 of 4 &bull; Cards 1 &amp; 2: Sync Chains &amp; Latency Budgets</div>
+      <h1><span class="term" data-term="Tail at Scale" tabindex="0">Tail-at-Scale</span> &amp; <span class="term" data-term="Propagated Deadline" tabindex="0">Propagated Deadlines</span></h1>
+      <p class="subtitle">
+        Why calling 10 fast services in parallel still makes 1 in 10 user requests slow—and how Netflix &amp; Uber enforce per-hop latency budgets, absolute deadlines, and <span class="term" data-term="Hedged Requests" tabindex="0">Hedged Requests</span>.
+      </p>
+    </header>
+
+    <h2>1. Interactive Tail-at-Scale Correlation Chart</h2>
+
+    <section class="sim-box">
+      <div class="sim-head">
+        <span class="sim-title"><svg class="ico" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Parallel Fan-Out (N) vs. Tail-Fail Probability</span>
+        <button type="button" class="sim-btn" id="rollBtn">Simulate 1 Request &rarr;</button>
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl">
+          <label>Parallel Services (Fan-Out N) <span id="vN">10</span></label>
+          <input type="range" id="inN" min="1" max="25" step="1" value="10" />
+        </div>
+        <div class="ctrl">
+          <label>Per-Service Tail Prob (p) <span id="vP">1% (p99)</span></label>
+          <input type="range" id="inP" min="1" max="10" step="1" value="1" />
+        </div>
+      </div>
+
+      <!-- Real-Time Color-Coded Chart (Green = Succeeded, Red = Tail Fail) -->
+      <div class="chart-wrap">
+        <div class="chart-legend">
+          <div class="leg-items">
+            <span><span class="leg-dot" style="background:#10b981;"></span>Succeeded Fast (Within SLO)</span>
+            <span><span class="leg-dot" style="background:#ef4444;"></span>Failed SLO (Hit Tail Outlier)</span>
+            <span id="legHedge" style="display:none;"><span class="leg-dot" style="background:#0284c7;"></span>With Hedged Reads (p&sup2;)</span>
+          </div>
+          <label class="hedge-toggle">
+            <input type="checkbox" id="inHedge" />
+            Compare with Hedged Requests (p&sup2;)
+          </label>
+        </div>
+        <svg id="tailChart" viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" font-family="Inter, -apple-system, sans-serif"></svg>
+      </div>
+
+      <div class="node-grid" id="nodeGrid"></div>
+      <div class="out-bar" id="tailOut"></div>
+
+      <div class="chart-explain">
+        <p><strong>How to Read This Chart:</strong> Each bar represents calling <code>N</code> services in parallel (click any bar or drag the sliders). The <strong style="color:#047857;">green</strong> portion is <code>(1 &minus; p)<sup>N</sup></code> (all <code>N</code> branches finish fast), while the <strong style="color:#b91c1c;">red</strong> portion is <code>1 &minus; (1 &minus; p)<sup>N</sup></code> (at least one branch hits a slow tail and stalls the entire user response).</p>
+        <p><strong>Why Hedging Works:</strong> Toggle <em>Compare with Hedged Requests</em> above—issuing a backup read to a second replica drops the chance that <em>both</em> replicas stall to <code>p<sup>2</sup></code> (e.g., <code>1% &rarr; 0.01%</code>), turning a 10-service fan-out from ~10% red back to <strong>99.9% green</strong>!</p>
+      </div>
+    </section>
+
+    <h2>2. Interactive <span class="term" data-term="Propagated Deadline" tabindex="0">Propagated Deadline</span> Budget (300 ms SLO)</h2>
+    <p>
+      Drag Hop 1's actual latency upward to watch what happens when an upstream service burns the budget—downstream hops check the absolute deadline on entry and <strong>fail fast</strong> instead of doing wasted work!
+    </p>
+
+    <section class="sim-box">
+      <div class="sim-head">
+        <span class="sim-title"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>End-to-End 300 ms SLO Budget Allocator</span>
+      </div>
+      <div class="ctrl-row">
+        <div class="ctrl">
+          <label>Hop 1 (Auth/User) Actual <span id="vH1">50 ms</span></label>
+          <input type="range" id="inH1" min="20" max="260" step="10" value="50" />
+        </div>
+        <div class="ctrl">
+          <label>Hop 2 (Order Svc) Actual <span id="vH2">60 ms</span></label>
+          <input type="range" id="inH2" min="20" max="180" step="10" value="60" />
+        </div>
+        <div class="ctrl">
+          <label>Parallel Fan-Out Actual <span id="vFan">90 ms</span></label>
+          <input type="range" id="inFan" min="30" max="180" step="10" value="90" />
+        </div>
+      </div>
+      <div class="budget-bar" id="budgetBar"></div>
+      <div class="out-bar" id="budgetOut"></div>
+    </section>
+
+    <h2>3. Four Production Defenses Against Tail Amplification</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h4>1. Cap Fan-Out Width &amp; Hop Budgets</h4>
+        <p>Netflix enforces <strong>10–50 ms</strong> per-hop budgets and keeps parallel fan-out width in the <strong>single digits</strong> to prevent 10× tail amplification.</p>
+      </div>
+      <div class="card">
+        <h4>2. <span class="term" data-term="Propagated Deadline" tabindex="0">Propagated Deadlines</span></h4>
+        <p>Pass an absolute deadline (e.g., gRPC <code>context.WithDeadline</code>). Every service checks remaining time on entry and aborts if insufficient time remains.</p>
+      </div>
+      <div class="card">
+        <h4>3. <span class="term" data-term="Hedged Requests" tabindex="0">Hedged Requests</span> (Reads Only!)</h4>
+        <p>If an idempotent read exceeds p95 latency, fire a duplicate to a second replica and take the first winner. Cuts p99 dramatically for ~10–20% extra load.</p>
+      </div>
+      <div class="card">
+        <h4>4. Request Collapsing &amp; Bounded Retries</h4>
+        <p>Coalesce identical concurrent hot-key fetches (singleflight) and only retry if enough deadline budget remains—cutting brownout p99 by <strong>30–50%</strong>.</p>
+      </div>
+    </div>
+
+    <aside class="eng-panel">
+      <div class="eng-panel-head">
+        <span class="eng-panel-kicker">Engineering Spotlight &bull; Google &amp; AWS Builders' Library</span>
+        <div class="eng-panel-links">
+          <a class="eng-link" href="https://research.google/pubs/the-tail-at-scale/" target="_blank" rel="noopener">Google: The Tail at Scale &nearr;</a>
+          <a class="eng-link" href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/" target="_blank" rel="noopener">AWS: Timeouts, Retries &amp; Jitter &nearr;</a>
+        </div>
+      </div>
+      <div class="eng-panel-body">
+        <ul>
+          <li><strong>Google (Dean &amp; Barroso):</strong> At 100-server fan-out, a 1% tail hits <strong>63%</strong> of requests (<code>1 &minus; 0.99<sup>100</sup></code>). <em>Hedged &amp; Tied Requests</em> fire a backup read after p95 latency and cancel the loser—slashing p99.9 for ~5% extra load.</li>
+          <li><strong>AWS (Marc Brooker):</strong> Synchronized exponential retries cause a <em>Thundering Herd</em> retry storm. Adding <strong>Full Jitter</strong> (random delay in <code>[0, backoff]</code>) flattens retry spikes so struggling backends actually recover.</li>
+        </ul>
+        <div class="eng-panel-fig">
+          <svg viewBox="0 0 280 108" font-family="Inter,sans-serif">
+            <text x="140" y="14" text-anchor="middle" font-size="10" font-weight="800" fill="#0f172a">Backoff Without vs. With Jitter</text>
+            <text x="10" y="34" font-size="9" font-weight="700" fill="#b91c1c">No Jitter (Spike!)</text>
+            <line x1="10" y1="52" x2="270" y2="52" stroke="#cbd5e1" stroke-width="1.2"/>
+            <rect x="75" y="34" width="12" height="18" rx="2" fill="#dc2626"/>
+            <rect x="155" y="28" width="12" height="24" rx="2" fill="#dc2626"/>
+            <rect x="235" y="30" width="12" height="22" rx="2" fill="#dc2626"/>
+            <text x="10" y="74" font-size="9" font-weight="700" fill="#047857">Full Jitter (Smooth)</text>
+            <line x1="10" y1="94" x2="270" y2="94" stroke="#cbd5e1" stroke-width="1.2"/>
+            <rect x="42" y="84" width="8" height="10" rx="2" fill="#059669"/>
+            <rect x="68" y="86" width="8" height="8" rx="2" fill="#059669"/>
+            <rect x="96" y="83" width="8" height="11" rx="2" fill="#059669"/>
+            <rect x="128" y="85" width="8" height="9" rx="2" fill="#059669"/>
+            <rect x="162" y="84" width="8" height="10" rx="2" fill="#059669"/>
+            <rect x="198" y="86" width="8" height="8" rx="2" fill="#059669"/>
+            <rect x="232" y="84" width="8" height="10" rx="2" fill="#059669"/>
+          </svg>
+        </div>
+      </div>
+    </aside>
+
+    <div class="footer-nav no-print">
+      <a href="index.html">&larr; Back to Hub</a>
+      <a href="workflows-and-reliability.html">Next: Lab 2 — Workflows, Outbox &amp; Idempotency &rarr;</a>
+    </div>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+    var inN = document.getElementById('inN'), inP = document.getElementById('inP'), inHedge = document.getElementById('inHedge');
+    var nodeGrid = document.getElementById('nodeGrid'), tailOut = document.getElementById('tailOut'), tailChart = document.getElementById('tailChart');
+
+    function renderChart(selectedN, p, showHedge) {
+      var W = 760, H = 230, padL = 44, padR = 16, padT = 26, padB = 34;
+      var plotW = W - padL - padR, plotH = H - padT - padB;
+      var maxN = 25, colW = plotW / maxN, barW = Math.max(12, colW - 8);
+      var svg = '';
+
+      // Horizontal gridlines (0%, 25%, 50%, 75%, 100%)
+      [0, 25, 50, 75, 100].forEach(function (tick) {
+        var y = padT + plotH - (tick / 100) * plotH;
+        svg += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="#e2e8f0" stroke-width="1"/>';
+        svg += '<text x="' + (padL - 7) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" font-weight="600" fill="#64748b">' + tick + '%</text>';
+      });
+
+      var hedgePts = [];
+      for (var n = 1; n <= maxN; n++) {
+        var cx = padL + (n - 0.5) * colW;
+        var x = cx - barW / 2;
+        var okPct = Math.pow(1 - p, n);
+        var failPct = 1 - okPct;
+        var okH = okPct * plotH;
+        var failH = failPct * plotH;
+        var isSel = (n === selectedN);
+
+        svg += '<g class="chart-bar-col" data-n="' + n + '">';
+        svg += '<rect class="col-bg" x="' + (cx - colW / 2).toFixed(1) + '" y="' + padT + '" width="' + colW.toFixed(1) + '" height="' + plotH + '" fill="' + (isSel ? 'rgba(2,132,199,0.12)' : 'transparent') + '"/>';
+        // Red top (Failed SLO / Tail)
+        svg += '<rect x="' + x.toFixed(1) + '" y="' + padT + '" width="' + barW.toFixed(1) + '" height="' + failH.toFixed(1) + '" rx="2" fill="' + (isSel ? '#dc2626' : '#f87171') + '"/>';
+        // Green bottom (Succeeded Fast)
+        svg += '<rect x="' + x.toFixed(1) + '" y="' + (padT + failH).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + okH.toFixed(1) + '" rx="2" fill="' + (isSel ? '#059669' : '#34d399') + '"/>';
+        if (isSel) {
+          svg += '<rect x="' + (x - 1.5).toFixed(1) + '" y="' + (padT - 1.5) + '" width="' + (barW + 3).toFixed(1) + '" height="' + (plotH + 3) + '" rx="3" fill="none" stroke="#0f172a" stroke-width="2"/>';
+          var lblX = Math.max(padL + 60, Math.min(W - padR - 60, cx));
+          svg += '<rect x="' + (lblX - 58).toFixed(1) + '" y="2" width="116" height="19" rx="9" fill="#0f172a"/>';
+          svg += '<text x="' + lblX.toFixed(1) + '" y="14.5" text-anchor="middle" font-size="10" font-weight="800" fill="#ffffff">N=' + n + ': ' + (failPct * 100).toFixed(1) + '% Fail</text>';
+        }
+        if (n === 1 || n % 5 === 0 || isSel) {
+          svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 16) + '" text-anchor="middle" font-size="10" font-weight="' + (isSel ? '800' : '600') + '" fill="' + (isSel ? '#0f172a' : '#64748b') + '">' + n + '</text>';
+        }
+        svg += '</g>';
+
+        var hOk = Math.pow(1 - (p * p), n);
+        var hy = padT + (1 - hOk) * plotH;
+        hedgePts.push(cx.toFixed(1) + ',' + hy.toFixed(1));
+      }
+
+      if (showHedge) {
+        svg += '<polyline points="' + hedgePts.join(' ') + '" fill="none" stroke="#0284c7" stroke-width="2.5" stroke-dasharray="5 3"/>';
+      }
+      svg += '<text x="' + (padL + plotW / 2) + '" y="' + (H - 2) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="#475569">Parallel Fan-Out Services (N) &mdash; Click any bar to jump</text>';
+      tailChart.innerHTML = svg;
+
+      tailChart.querySelectorAll('.chart-bar-col').forEach(function (g) {
+        g.addEventListener('click', function () {
+          inN.value = g.getAttribute('data-n');
+          renderTail(false);
+        });
+      });
+    }
+
+    function renderTail(simulateRoll) {
+      var N = Number(inN.value), pPct = Number(inP.value), p = pPct / 100;
+      var showHedge = inHedge.checked;
+      document.getElementById('legHedge').style.display = showHedge ? 'inline' : 'none';
+      document.getElementById('vN').textContent = N + ' services';
+      document.getElementById('vP').textContent = pPct + '% (' + (pPct === 1 ? 'p99' : 'p' + (100 - pPct)) + ')';
+
+      renderChart(N, p, showHedge);
+
+      var slowProb = (1 - Math.pow(1 - p, N)) * 100;
+      var hedgeSlowProb = (1 - Math.pow(1 - p * p, N)) * 100;
+      var chips = [], slowestMs = 25, slowCount = 0;
+      for (var i = 1; i <= N; i++) {
+        var isSlow = simulateRoll ? (Math.random() < p) : (i === N && slowProb >= 9);
+        var ms = isSlow ? (110 + Math.floor(Math.random() * 60)) : (15 + Math.floor(Math.random() * 25));
+        if (ms > slowestMs) slowestMs = ms;
+        if (isSlow) slowCount++;
+        chips.push('<span class="svc-chip' + (isSlow ? ' slow' : '') + '">Svc ' + i + ': ' + ms + 'ms</span>');
+      }
+      nodeGrid.innerHTML = chips.join('');
+
+      var cls = slowProb >= 15 ? 'bad' : (slowProb >= 6 ? 'warn' : 'ok');
+      var hedgeLine = showHedge ? ' &nbsp;|&nbsp; <span class="hi">Hedged (p&sup2;): only ' + hedgeSlowProb.toFixed(2) + '% fail!</span>' : '';
+      tailOut.innerHTML =
+        '<div><strong>Formula:</strong> P(&ge;1 slow) = 1 &minus; (1 &minus; ' + p.toFixed(2) + ')<sup>' + N + '</sup> = <span class="' + cls + '">' + slowProb.toFixed(1) + '% fail</span> (<span class="ok">' + (100 - slowProb).toFixed(1) + '% fast</span>)' + hedgeLine + '</div>' +
+        '<div><strong>Simulated Call:</strong> Slowest branch = <span class="' + (slowCount ? 'bad' : 'ok') + '">' + slowestMs + ' ms</span> (' + slowCount + ' of ' + N + ' services hit tail outlier)</div>';
+    }
+
+    var inH1 = document.getElementById('inH1'), inH2 = document.getElementById('inH2'), inFan = document.getElementById('inFan');
+    function renderBudget() {
+      var SLO = 300, edge = 40;
+      var h1 = Number(inH1.value), h2 = Number(inH2.value), fan = Number(inFan.value);
+      document.getElementById('vH1').textContent = h1 + ' ms';
+      document.getElementById('vH2').textContent = h2 + ' ms';
+      document.getElementById('vFan').textContent = fan + ' ms';
+
+      var afterEdge = SLO - edge;
+      var afterH1 = afterEdge - h1;
+      var afterH2 = afterH1 - h2;
+      var afterFan = afterH2 - fan;
+
+      var h2Skipped = afterH1 < 20;
+      var fanSkipped = h2Skipped || afterH2 < 30;
+      var used = edge + h1 + (h2Skipped ? 0 : h2) + (fanSkipped ? 0 : fan);
+
+      var segs = '<div class="b-seg b-edge" style="width:' + Math.min(100, edge / SLO * 100) + '%">Edge ' + edge + '</div>';
+      segs += '<div class="b-seg b-h1" style="width:' + Math.min(100, h1 / SLO * 100) + '%">H1 ' + h1 + '</div>';
+      if (!h2Skipped) segs += '<div class="b-seg b-h2" style="width:' + Math.min(100, h2 / SLO * 100) + '%">H2 ' + h2 + '</div>';
+      if (!fanSkipped) segs += '<div class="b-seg ' + (afterFan < 0 ? 'b-over' : 'b-fan') + '" style="width:' + Math.min(100, fan / SLO * 100) + '%">Fan ' + fan + '</div>';
+      document.getElementById('budgetBar').innerHTML = segs;
+
+      var status;
+      if (h2Skipped) {
+        status = '<span class="bad">FAIL-FAST AT HOP 2!</span> Only ' + Math.max(0, afterH1) + 'ms left after Hop 1 (&lt;20ms min) &rarr; Hop 2 &amp; Fan-Out aborted immediately, saving DB/CPU!';
+      } else if (fanSkipped) {
+        status = '<span class="warn">FAIL-FAST AT FAN-OUT!</span> Only ' + Math.max(0, afterH2) + 'ms left (&lt;30ms min) &rarr; Parallel Fan-Out skipped; return partial/cached fallback!';
+      } else if (afterFan < 0) {
+        status = '<span class="bad">DEADLINE EXCEEDED by ' + (-afterFan) + 'ms!</span> Fan-Out timed out right at the 300ms boundary.';
+      } else {
+        status = '<span class="ok">WITHIN 300ms SLO ✓</span> Finished in ' + used + 'ms with <span class="hi">' + afterFan + 'ms headroom</span> remaining.';
+      }
+      document.getElementById('budgetOut').innerHTML =
+        '<div><strong>Deadline Remaining:</strong> Entry 300ms &rarr; After Edge ' + afterEdge + 'ms &rarr; After H1 ' + afterH1 + 'ms &rarr; After H2 ' + (h2Skipped ? 'ABORTED' : afterH2 + 'ms') + '</div>' +
+        '<div><strong>Outcome:</strong> ' + status + '</div>';
+    }
+
+    inN.addEventListener('input', function () { renderTail(false); });
+    inP.addEventListener('input', function () { renderTail(false); });
+    inHedge.addEventListener('change', function () { renderTail(false); });
+    document.getElementById('rollBtn').addEventListener('click', function () { renderTail(true); });
+    [inH1, inH2, inFan].forEach(function (el) { el.addEventListener('input', renderBudget); });
+    renderTail(false);
+    renderBudget();
+  })();
+  </script>
+  <script src="nav.js"></script>
+  <script src="terms.js"></script>
+</body>
+</html>
